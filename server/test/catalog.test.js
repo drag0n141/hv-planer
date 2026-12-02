@@ -96,7 +96,7 @@ describe("Katalog-API", () => {
     assert.equal((await user("POST", "/api/catalog", customDef())).status, 403);
     assert.equal((await user("PUT", "/api/catalog/builtin%3Als1", { hidden: true })).status, 403);
     assert.equal((await user("DELETE", "/api/catalog/builtin%3Als1")).status, 403);
-    // Schreibzugriffe brauchen zusätzlich den Client-Header (CSRF-Schutz)
+    // Writes additionally need the client header (CSRF protection)
     assert.equal((await admin("POST", "/api/catalog", customDef(), { "X-HV-Client": "" })).status, 403);
   });
 
@@ -117,7 +117,7 @@ describe("Katalog-API", () => {
     assert.equal(changed.json.hidden, true);
     assert.equal((await admin("PUT", url, customDef({ role: "x" }))).status, 400);
 
-    // Ausgeblendete Geräte sehen nur Admins
+    // Hidden devices are visible to admins only
     assert.equal((await user("GET", "/api/catalog")).json.some((e) => e.id === id), false);
     assert.equal((await admin("GET", "/api/catalog")).json.some((e) => e.id === id), true);
 
@@ -188,7 +188,7 @@ describe("Planformate nebeneinander", () => {
     assert.deepEqual(all.map((p) => [p.name, p.schema]).sort(), [["Alt", 1], ["Neu", 2]]);
     assert.deepEqual((await c("GET", "/api/plans?format=v2")).json.map((p) => p.id), [neu.id]);
 
-    // Speichern im neuen Format stellt den Plan um
+    // Saving in the new format converts the plan
     const saved = await c("PUT", `/api/plans/${old.id}`, { name: "Alt", version: 1, data: { schema: 2, name: "Alt", devices: [] } });
     assert.equal(saved.status, 200);
     assert.deepEqual((await c("GET", "/api/plans")).json, []);
@@ -215,7 +215,7 @@ describe("Auslieferung der neuen Oberfläche", () => {
     assert.equal(asset.status, 200);
     assert.match(asset.res.headers.get("cache-control"), /immutable/);
     assert.equal((await c("GET", "/v2/assets/fehlt.js")).status, 404);
-    // Die alte Oberfläche bleibt unter "/" erreichbar
+    // The previous interface stays reachable at "/"
     assert.match(await (await c("GET", "/")).res.text(), /<title>HV<\/title>/);
   });
 

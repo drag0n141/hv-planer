@@ -1,6 +1,6 @@
 /**
- * Bearbeitungsoperationen auf einem Plan. Alle Funktionen sind rein:
- * Sie verändern den übergebenen Plan nicht und liefern einen neuen zurück.
+ * Editing operations on a plan. All functions are pure:
+ * they never change the plan passed in and return a new one.
  */
 import {
   LIMITS,
@@ -35,17 +35,18 @@ export function isFree(plan: Plan, field: number, row: number, x: number, width:
   return devicesOnRail(plan, field, row, ignoreId).every((d) => x + width <= d.x + EPS || x >= d.x + d.width - EPS);
 }
 
-/** Rastet eine Rohposition ein: TE-Geräte auf halbe TE, mm-Geräte auf 0,1 mm mit Fang an Nachbarkanten. */
+/** Snaps a raw position: TE devices to whole TE, mm devices to 0.1 mm with snapping to neighbouring edges. */
 export function snapX(plan: Plan, def: DeviceDef, width: number, field: number, row: number, raw: number, ignoreId?: string): number {
   const max = Math.max(0, railWidth(plan) - width);
-  let x = Math.min(max, Math.max(0, raw));
-  if (usesTE(def)) return Math.min(max, Math.round(x / (TE / 2)) * (TE / 2));
+  if (usesTE(def)) return Math.min(max, Math.max(0, Math.round(raw / TE) * TE));
+  const x = round1(raw);
   let best = x;
-  let bestDist = 3; // Fangbereich in mm
-  for (const d of devicesOnRail(plan, field, row, ignoreId)) {
-    for (const edge of [d.x + d.width, d.x - width]) {
+  let bestDist = 2; // Fangbereich in mm
+  const edges = [0, max, ...devicesOnRail(plan, field, row, ignoreId).flatMap((d) => [d.x + d.width, d.x - width])];
+  for (const edge of edges) {
+    {
       const dist = Math.abs(edge - x);
-      if (dist < bestDist && edge >= -EPS && edge <= max + EPS) {
+      if (dist <= bestDist) {
         best = edge;
         bestDist = dist;
       }
@@ -54,19 +55,42 @@ export function snapX(plan: Plan, def: DeviceDef, width: number, field: number, 
   return round1(Math.min(max, Math.max(0, best)));
 }
 
-/** Nächste freie Position zur Wunschposition, null wenn die Reihe voll ist. */
-export function nearestFreeX(plan: Plan, def: DeviceDef, width: number, field: number, row: number, wanted: number, ignoreId?: string): number | null {
-  const x = snapX(plan, def, width, field, row, wanted, ignoreId);
-  if (isFree(plan, field, row, x, width, ignoreId)) return x;
-  const others = devicesOnRail(plan, field, row, ignoreId);
-  const grid = (v: number, up: boolean) => (usesTE(def) ? (up ? Math.ceil(v / (TE / 2) - EPS) : Math.floor(v / (TE / 2) + EPS)) * (TE / 2) : round1(v));
-  const candidates = [0, ...others.flatMap((d) => [grid(d.x + d.width, true), grid(d.x - width, false)])];
-  let best: number | null = null;
-  for (const c of candidates) {
-    if (!isFree(plan, field, row, c, width, ignoreId)) continue;
-    if (best == null || Math.abs(c - wanted) < Math.abs(best - wanted)) best = c;
+/**
+ * Makes room at position x by moving occupied devices to the right.
+ * Returns the new positions of the moved devices, or null if the row is too short.
+ */
+export function makeRoom(plan: Plan, field: number, row: number, x: number, width: number, ignoreId?: string): Map<string, number> | null {
+  const shifts = new Map<string, number>();
+  if (x < -EPS || x + width > railWidth(plan) + EPS) return null;
+  let cursor = x + width;
+  for (const d of devicesOnRail(plan, field, row, ignoreId)) {
+    if (d.x + d.width <= x + EPS) continue;
+    if (d.x < cursor - EPS) {
+      const nx = usesTE(defOf(plan, d)) ? Math.ceil(cursor / TE - 0.001) * TE : round1(cursor);
+      shifts.set(d.id, nx);
+      cursor = nx + d.width;
+    } else cursor = d.x + d.width;
   }
-  return best;
+  return cursor > railWidth(plan) + EPS ? null : shifts;
+}
+
+export interface Fit {
+  x: number;
+  shifts: Map<string, number>;
+}
+
+/** Snapped target position plus the required shifts; null if it does not fit. */
+export function fitAt(plan: Plan, def: DeviceDef, width: number, field: number, row: number, raw: number, ignoreId?: string): Fit | null {
+  const x = snapX(plan, def, width, field, row, raw, ignoreId);
+  const shifts = makeRoom(plan, field, row, x, width, ignoreId);
+  return shifts ? { x, shifts } : null;
+}
+
+function applyShifts(plan: Plan, shifts: Map<string, number>) {
+  for (const d of plan.devices) {
+    const nx = shifts.get(d.id);
+    if (nx != null) d.x = nx;
+  }
 }
 
 function nextId(plan: Plan, prefix: "d" | "s"): string {
@@ -78,12 +102,13 @@ export interface PlaceResult {
   id: string;
 }
 
-/** Setzt ein neues Gerät. Liefert null, wenn in der Reihe kein Platz ist. */
+/** Places a new device; occupied neighbours move to the right. Returns null if the row is too short. */
 export function placeDevice(src: Plan, def: DeviceDef, field: number, row: number, wantedX: number): PlaceResult | null {
   const width = defWidthMM(def);
-  const x = nearestFreeX(src, def, width, field, row, wantedX);
-  if (x == null) return null;
+  const fit = fitAt(src, def, width, field, row, wantedX);
+  if (!fit) return null;
   const plan = clone(src);
+  applyShifts(plan, fit.shifts);
   plan.defs[def.id] ??= clone(stripCatalogFields(def));
   const id = nextId(plan, "d");
   plan.devices.push({
@@ -93,14 +118,14 @@ export function placeDevice(src: Plan, def: DeviceDef, field: number, row: numbe
     tech: def.tech,
     field,
     row,
-    x,
+    x: fit.x,
     width,
     phase: "auto",
     group: "",
     status: plan.insertStatus,
     inputs: {},
   });
-  // Ein Gerät, das eine Stromschiene speist, bringt sie in einer Reihe ohne Schiene gleich mit.
+  // A multi-pole device that feeds a busbar brings one along in a row without a busbar.
   if (def.busbarFeed && railConfig(plan, field, row).busbar === "none") {
     const poles = def.outputs.filter((p) => isLineKind(p.kind)).length;
     plan.rails[railKey(field, row)] = { busbar: poles >= 3 ? "3P" : "1P", start: "L1" };
@@ -116,11 +141,12 @@ export function stripCatalogFields(def: DeviceDef): DeviceDef {
 export function moveDevice(src: Plan, id: string, field: number, row: number, wantedX: number): Plan | null {
   const cur = src.devices.find((d) => d.id === id);
   if (!cur) return null;
-  const x = nearestFreeX(src, defOf(src, cur), cur.width, field, row, wantedX, id);
-  if (x == null) return null;
-  if (cur.field === field && cur.row === row && Math.abs(cur.x - x) < EPS) return src;
+  const fit = fitAt(src, defOf(src, cur), cur.width, field, row, wantedX, id);
+  if (!fit) return null;
+  if (cur.field === field && cur.row === row && Math.abs(cur.x - fit.x) < EPS) return src;
   const plan = clone(src);
-  Object.assign(plan.devices.find((d) => d.id === id)!, { field, row, x });
+  applyShifts(plan, fit.shifts);
+  Object.assign(plan.devices.find((d) => d.id === id)!, { field, row, x: fit.x });
   return plan;
 }
 
@@ -131,13 +157,26 @@ export function updateDevice(src: Plan, id: string, patch: Partial<Omit<Device, 
   return plan;
 }
 
-/** Ändert die Breite, sofern das Gerät danach noch Platz hat. */
+export const WIDTH_LIMITS = { te: [0.5, 12], mm: [1, 300] } as const;
+
+/**
+ * Changes a device's width (TE in half steps, mm to 0.1). Neighbours move to the right
+ * if needed. Returns null if the width does not fit up to the end of the row.
+ */
 export function resizeDevice(src: Plan, id: string, width: number): Plan | null {
   const cur = src.devices.find((d) => d.id === id);
-  if (!cur || !(width > 0)) return null;
-  const w = round1(width);
-  if (!isFree(src, cur.field, cur.row, cur.x, w, id)) return null;
-  return updateDevice(src, id, { width: w });
+  if (!cur || !Number.isFinite(width)) return null;
+  const te = usesTE(defOf(src, cur));
+  const w = te
+    ? Math.min(WIDTH_LIMITS.te[1], Math.max(WIDTH_LIMITS.te[0], Math.round((width / TE) * 2) / 2)) * TE
+    : round1(Math.min(WIDTH_LIMITS.mm[1], Math.max(WIDTH_LIMITS.mm[0], width)));
+  if (Math.abs(w - cur.width) < EPS) return src;
+  const shifts = makeRoom(src, cur.field, cur.row, cur.x, w, id);
+  if (!shifts) return null;
+  const plan = clone(src);
+  applyShifts(plan, shifts);
+  plan.devices.find((d) => d.id === id)!.width = w;
+  return plan;
 }
 
 export function removeDevice(src: Plan, id: string): Plan {
@@ -159,19 +198,25 @@ function pruneDefs(plan: Plan) {
   for (const k of Object.keys(plan.defs)) if (!used.has(k)) delete plan.defs[k];
 }
 
-/** Kopie rechts neben dem Original (oder an der nächsten freien Stelle der Reihe). Ohne Verdrahtung. */
+/** Copy to the right of the original, otherwise at the first free spot of the row. Without wiring. */
 export function duplicateDevice(src: Plan, id: string): PlaceResult | null {
   const cur = src.devices.find((d) => d.id === id);
   if (!cur) return null;
-  const x = nearestFreeX(src, defOf(src, cur), cur.width, cur.field, cur.row, cur.x + cur.width);
-  if (x == null) return null;
+  const te = usesTE(defOf(src, cur));
+  const step = te ? TE : 0.1;
+  let x = te ? Math.ceil((cur.x + cur.width) / TE - 0.001) * TE : round1(cur.x + cur.width);
+  if (!isFree(src, cur.field, cur.row, x, cur.width)) {
+    x = 0;
+    while (x + cur.width <= railWidth(src) + EPS && !isFree(src, cur.field, cur.row, x, cur.width)) x = round1(x + step);
+    if (x + cur.width > railWidth(src) + EPS) return null;
+  }
   const plan = clone(src);
-  const copy: Device = { ...clone(cur), id: nextId(plan, "d"), x, inputs: {} };
+  const copy: Device = { ...clone(cur), id: nextId(plan, "d"), x, inputs: {}, label: cur.label ? `${cur.label} Kopie` : "" };
   plan.devices.push(copy);
   return { plan, id: copy.id };
 }
 
-// ---------- Verdrahtung ----------
+// ---------- Wiring ----------
 
 export function connect(src: Plan, deviceId: string, inputId: string, link: Link | null): Plan {
   const plan = clone(src);
@@ -183,9 +228,8 @@ export function connect(src: Plan, deviceId: string, inputId: string, link: Link
 }
 
 /**
- * Verbindet alle passenden Eingänge eines Geräts mit einer Quelle:
- * erst gleichnamige Anschlüsse, dann gleiche Leiterart. Bereits belegte
- * Ausgänge mit begrenzter Zahl an Zielen werden übersprungen.
+ * Connects all matching inputs of a device to a source: same-named terminals first,
+ * then the same conductor kind. Taken outputs and wrong phases are skipped.
  */
 export function autoConnect(src: Plan, deviceId: string, fromId: string): Plan {
   const w = new Wiring(src);
@@ -193,16 +237,16 @@ export function autoConnect(src: Plan, deviceId: string, fromId: string): Plan {
   if (!d || deviceId === fromId) return src;
   const outs = w.outputsOf(fromId);
   const taken = new Set<string>();
-  const freeOut = (p: (typeof outs)[number]) =>
-    !taken.has(p.id) && (p.max == null || w.consumers(fromId, p.id).filter((c) => !c.implicit && c.device.id !== deviceId).length < p.max);
+  const usable = (inputId: string) => (p: (typeof outs)[number]) =>
+    !taken.has(p.id) &&
+    (p.max == null || w.consumers(fromId, p.id).filter((c) => !c.implicit && c.device.id !== deviceId).length < p.max) &&
+    w.accepts(d, inputId, fromId, p.id);
   const plan = clone(src);
   const target = plan.devices.find((x) => x.id === deviceId)!;
   for (const inp of w.def(d).inputs) {
     if (inp.kind === "ctrl") continue;
-    const match =
-      outs.find((p) => p.id === inp.id && p.kind === inp.kind && freeOut(p)) ??
-      outs.find((p) => p.kind === inp.kind && freeOut(p)) ??
-      (inp.kind === "L" ? outs.find((p) => isLineKind(p.kind) && freeOut(p)) : undefined);
+    const ok = usable(inp.id);
+    const match = outs.find((p) => p.id === inp.id && ok(p)) ?? outs.find((p) => p.kind === inp.kind && ok(p)) ?? outs.find(ok);
     if (!match) continue;
     target.inputs[inp.id] = { from: fromId, port: match.id };
     if (match.max != null) taken.add(match.id);
@@ -210,14 +254,60 @@ export function autoConnect(src: Plan, deviceId: string, fromId: string): Plan {
   return plan;
 }
 
-// ---------- Schrank, Reihen, Quellen ----------
+/**
+ * Connects a complete outlet set (e.g. L1.2/L2.2/L3.2/N.2 of a tap-off terminal) to a
+ * target device. Existing connections from this source to the target are removed first.
+ * Returns null if no conductor matches.
+ */
+export function connectGroup(src: Plan, fromId: string, portIds: string[], targetId: string): Plan | null {
+  const cleared = clone(src);
+  const t0 = cleared.devices.find((x) => x.id === targetId);
+  if (!t0 || fromId === targetId) return null;
+  for (const [k, l] of Object.entries(t0.inputs)) if (l.from === fromId) delete t0.inputs[k];
+  const w = new Wiring(cleared);
+  const target = w.devices.get(targetId)!;
+  const outs = w.outputsOf(fromId).filter((p) => portIds.includes(p.id));
+  const plan = clone(cleared);
+  const t = plan.devices.find((x) => x.id === targetId)!;
+  let count = 0;
+  for (const out of outs) {
+    const inp = w.def(target).inputs.find((p) => p.kind !== "ctrl" && p.kind === out.kind && !t.inputs[p.id] && w.accepts(target, p.id, fromId, out.id));
+    if (!inp) continue;
+    t.inputs[inp.id] = { from: fromId, port: out.id };
+    count++;
+  }
+  return count ? plan : null;
+}
+
+/**
+ * Re-attaches single-pole devices of a row to the matching pole of their feeding device
+ * after the busbar changed (e.g. start phase L3: first MCB on RCD-L3).
+ */
+function remapRail(plan: Plan, field: number, row: number) {
+  const w = new Wiring(plan);
+  for (const d of w.onRail(field, row)) {
+    const def = w.def(d);
+    for (const inp of def.inputs) {
+      const link = d.inputs[inp.id];
+      const slot = w.busbarSlot(d, inp.id);
+      if (!link || slot == null) continue;
+      const feeder = w.devices.get(link.from);
+      if (!feeder || feeder.field !== field || feeder.row !== row || !w.def(feeder).busbarFeed) continue;
+      const need = w.busbarPhaseAt(field, row, slot, d.group);
+      const port = w.def(feeder).outputs.find((p) => isLineKind(p.kind) && w.outputPotential(feeder.id, p.id) === need);
+      if (port) plan.devices.find((x) => x.id === d.id)!.inputs[inp.id] = { from: feeder.id, port: port.id };
+    }
+  }
+}
+
+// ---------- Cabinet, rows, sources ----------
 
 export function outOfBounds(plan: Plan, board: Plan["board"]): Device[] {
   const max = board.te * TE;
   return plan.devices.filter((d) => d.field >= board.fields || d.row >= board.rows || d.x + d.width > max + EPS);
 }
 
-/** Ändert die Schrankgröße. Geräte außerhalb werden entfernt. */
+/** Changes the cabinet size. Devices outside are removed. */
 export function setBoard(src: Plan, wanted: Plan["board"]): Plan {
   const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, Math.round(v) || lo));
   const board = { fields: clamp(wanted.fields, LIMITS.fields), rows: clamp(wanted.rows, LIMITS.rows), te: clamp(wanted.te, LIMITS.te) };
@@ -237,10 +327,11 @@ export function setBoard(src: Plan, wanted: Plan["board"]): Plan {
 export function setRail(src: Plan, field: number, row: number, patch: Partial<RailConfig>): Plan {
   const plan = clone(src);
   plan.rails[railKey(field, row)] = { ...railConfig(plan, field, row), ...patch };
+  remapRail(plan, field, row);
   return plan;
 }
 
-/** Tauscht zwei Reihen eines Feldes samt Geräten und Stromschiene. */
+/** Swaps two rows of a field including devices and busbar. */
 export function swapRows(src: Plan, field: number, a: number, b: number): Plan {
   if (a === b || Math.min(a, b) < 0 || Math.max(a, b) >= src.board.rows) return src;
   const plan = clone(src);
@@ -260,7 +351,7 @@ export function swapRows(src: Plan, field: number, a: number, b: number): Plan {
   return plan;
 }
 
-/** Verteilt die Startphasen der Stromschienen reihum (L1, L3, L2), damit die Phasen gleichmäßiger belegt sind. */
+/** Rotates the busbar start phases (L1, L3, L2) so the phases are loaded more evenly. */
 export function balancePhases(src: Plan): Plan {
   const pattern: Phase[] = ["L1", "L3", "L2"];
   const plan = clone(src);
@@ -270,6 +361,7 @@ export function balancePhases(src: Plan): Plan {
       const cfg = railConfig(plan, f, r);
       if (cfg.busbar === "none") continue;
       plan.rails[railKey(f, r)] = { ...cfg, start: pattern[i++ % pattern.length] };
+      remapRail(plan, f, r);
     }
   }
   return plan;
@@ -296,9 +388,14 @@ export function removeSource(src: Plan, id: string): Plan {
   return plan;
 }
 
+/** Empties the plan (devices, sources, busbars); name and cabinet size stay. */
+export function clearPlan(src: Plan): Plan {
+  return { ...clone(src), devices: [], sources: [], rails: {}, defs: {} };
+}
+
 /**
- * Ersetzt die im Plan gespeicherte Definition durch den aktuellen Katalogstand.
- * Verbindungen zu Anschlüssen, die es nicht mehr gibt, werden gelöst.
+ * Replaces the definition stored in the plan with the current catalog entry.
+ * Connections to terminals that no longer exist are removed.
  */
 export function refreshDef(src: Plan, def: DeviceDef): Plan {
   if (!src.defs[def.id]) return src;
@@ -318,25 +415,29 @@ export function refreshDef(src: Plan, def: DeviceDef): Plan {
   return plan;
 }
 
-// ---------- Kennzahlen ----------
+// ---------- Figures ----------
 
 export interface Summary {
   devices: number;
   usedMM: number;
   freeMM: number;
   usedPercent: number;
-  /** Abgänge (Schutzgeräte) je Außenleiter. */
+  /** Devices per line conductor; three-phase devices count on all three. */
   phases: Record<Phase, number>;
   newDevices: number;
+  /** Devices with and without an assigned feed. */
+  linked: number;
+  unlinked: number;
 }
 
 export function summarize(plan: Plan, w = new Wiring(plan)): Summary {
   const total = plan.board.fields * plan.board.rows * railWidth(plan);
   const used = plan.devices.reduce((s, d) => s + d.width, 0);
   const phases: Record<Phase, number> = { L1: 0, L2: 0, L3: 0 };
+  let linked = 0;
   for (const d of plan.devices) {
-    if (w.def(d).role !== "protection") continue;
     for (const p of w.phasesOf(d)) if (PHASES.includes(p as Phase)) phases[p as Phase]++;
+    if (w.def(d).inputs.some((p) => w.link(d, p.id))) linked++;
   }
   return {
     devices: plan.devices.length,
@@ -345,10 +446,12 @@ export function summarize(plan: Plan, w = new Wiring(plan)): Summary {
     usedPercent: total ? Math.round((used / total) * 100) : 0,
     phases,
     newDevices: plan.devices.filter((d) => d.status === "new").length,
+    linked,
+    unlinked: plan.devices.length - linked,
   };
 }
 
-/** Position eines Geräts als Text, z. B. "F1 R2 · TE 3,5" (erste TE = 1) oder "F1 R2 · 10,4 mm". */
+/** Position of a device as text, e.g. "F1 R2 · TE 3,5" (first TE = 1) or "F1 R2 · 10,4 mm". */
 export function positionText(d: Device, def: DeviceDef): string {
   const pos = usesTE(def) ? `TE ${(d.x / TE + 1).toLocaleString("de-DE", { maximumFractionDigits: 1 })}` : `${d.x.toLocaleString("de-DE", { maximumFractionDigits: 1 })} mm`;
   return `F${d.field + 1} R${d.row + 1} · ${pos}`;
@@ -357,4 +460,23 @@ export function positionText(d: Device, def: DeviceDef): string {
 export function widthText(width: number, def: DeviceDef): string {
   if (usesTE(def)) return `${(width / TE).toLocaleString("de-DE", { maximumFractionDigits: 2 })} TE`;
   return `${width.toLocaleString("de-DE", { maximumFractionDigits: 1 })} mm`;
+}
+
+const de1 = (n: number) => n.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Occupied range as text, e.g. "F1 R1 · TE 1–4" or "F1 R2 · 0,0–5,2 mm". */
+export function positionRange(d: Device, def: DeviceDef): string {
+  const head = `F${d.field + 1} R${d.row + 1} · `;
+  if (!usesTE(def)) return `${head}${de1(d.x)}–${de1(d.x + d.width)} mm`;
+  const first = Math.round(d.x / TE) + 1;
+  const last = Math.round((d.x + d.width) / TE);
+  return `${head}TE ${first}${d.width > TE + EPS && last > first ? `–${last}` : ""}`;
+}
+
+/** Usage of a row, e.g. "8 / 12 TE" or "57,2 / 216 mm". */
+export function railUsage(plan: Plan, field: number, row: number): string {
+  const list = devicesOnRail(plan, field, row);
+  const used = list.reduce((s, d) => s + d.width, 0);
+  if (list.some((d) => !usesTE(defOf(plan, d)))) return `${de1(used)} / ${railWidth(plan)} mm`;
+  return `${(used / TE).toLocaleString("de-DE", { maximumFractionDigits: 1 })} / ${plan.board.te} TE`;
 }

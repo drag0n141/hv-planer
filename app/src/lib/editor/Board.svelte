@@ -1,20 +1,21 @@
 <script lang="ts">
   /**
-   * Schrankansicht als SVG. Alle Maße sind Millimeter; die Darstellung skaliert
-   * über die viewBox auf jede Bildschirmgröße (Verschieben, Zoomen, Pinch).
+   * Cabinet view as SVG. All dimensions are millimetres; the drawing scales to
+   * any screen size via the viewBox (pan, zoom, pinch).
    */
   import { untrack } from "svelte";
-  import { nearestFreeX } from "../domain/plan";
-  import { TE, defWidthMM, railConfig, type Conductor, type Device, type DeviceDef } from "../domain/types";
+  import { fitAt, railUsage, widthText } from "../domain/plan";
+  import { PHASES, TE, defWidthMM, railConfig, type Conductor, type Device, type DeviceDef, type RailConfig } from "../domain/types";
   import Button from "../ui/Button.svelte";
   import { editor } from "./editor.svelte";
 
   const PAD = 10;
-  const LABEL_W = 12;
+  const LABEL_W = 0;
   const GAP = 18;
   const HEAD = 14;
-  const ROW_H = 94;
-  const ROW_TOP = 6;
+  const ROW_H = 110;
+  /** Header of every row: name, busbar, start phase, row swap, usage. */
+  const ROW_TOP = 21;
   const DEV_H = 72;
   const BAR_Y = DEV_H + 3;
   const BAR_H = 5;
@@ -31,16 +32,45 @@
   const railX = (f: number) => fieldX(f) + PAD + LABEL_W;
   const railY = (r: number) => HEAD + r * ROW_H + ROW_TOP;
 
-  // ---------- Ansicht ----------
+  // ---------- View ----------
   let host: HTMLDivElement | undefined = $state();
   let svg: SVGSVGElement | undefined = $state();
   let cw = $state(800);
   let ch = $state(500);
   let vb = $state({ x: 0, y: 0, w: 800, h: 500 });
-  let fitted = false;
+  let fitted = $state(false);
   let printing = $state(false);
 
   const scale = $derived(cw / vb.w); // Bildschirmpixel je mm
+
+  // Remember zoom and viewport per plan in the browser
+  const viewKey = $derived(editor.meta ? `hv2:view:${editor.meta.id}` : "");
+  function restoreView(): boolean {
+    try {
+      const v = JSON.parse(localStorage.getItem(viewKey) ?? "null");
+      if (!v || !(v.s > 0.05 && v.s < 40) || !Number.isFinite(v.cx) || !Number.isFinite(v.cy)) return false;
+      const vw = cw / v.s;
+      const vh = ch / v.s;
+      vb = { x: v.cx - vw / 2, y: v.cy - vh / 2, w: vw, h: vh };
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const v = { cx: vb.x + vb.w / 2, cy: vb.y + vb.h / 2, s: cw / vb.w };
+    const key = viewKey;
+    if (!fitted || !key) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(key, JSON.stringify(v));
+      } catch {
+        /* private mode or similar */
+      }
+    }, 400);
+  });
 
   function fit() {
     const w0 = totalW + 2 * MARGIN;
@@ -55,7 +85,7 @@
     vb = { x: -MARGIN - (vw - w0) / 2, y: -MARGIN - (vh - h0) / 2, w: vw, h: vh };
   }
 
-  /** Auf schmalen Bildschirmen passt der ganze Schrank selten lesbar: oben links mit lesbarer Größe starten. */
+  /** On narrow screens the whole cabinet is rarely readable: start top left at a readable size. */
   function initialFit() {
     fit();
     const minScale = 1.6;
@@ -81,35 +111,32 @@
       const { width, height } = e.contentRect;
       if (width < 10 || height < 10) return;
       const first = !fitted;
-      // Sichtbare Mitte beibehalten, Seitenverhältnis an den neuen Platz anpassen
-      const cx = vb.x + vb.w / 2;
-      const cy = vb.y + vb.h / 2;
+      // Keep the top-left corner and the scale; only the visible area grows or shrinks
+      // (e.g. when the rail detail panel opens below the board).
       const keepScale = cw / vb.w;
       cw = width;
       ch = height;
       if (first) {
         fitted = true;
-        initialFit();
+        if (!restoreView()) initialFit();
       } else {
-        const nw = width / keepScale;
-        const nh = height / keepScale;
-        vb = { x: cx - nw / 2, y: cy - nh / 2, w: nw, h: nh };
+        vb = { x: vb.x, y: vb.y, w: width / keepScale, h: height / keepScale };
       }
     });
     ro.observe(host);
     return () => ro.disconnect();
   });
 
-  // Ausgewähltes Gerät in den Blick holen, wenn es von außen (Liste, Suche) gewählt wurde.
+  // Bring the selected device into view when it was selected from outside (list, search).
   $effect(() => {
     if (!editor.focusTick) return;
-    // Nur auf ausdrückliche Anforderung reagieren, nicht auf jede Planänderung oder jedes Verschieben.
+    // Only react to an explicit request, not to every plan change or move.
     untrack(() => {
       const d = editor.selectedDevice;
       if (!d) return;
       const x = railX(d.field) + d.x + d.width / 2;
       const y = railY(d.row) + DEV_H / 2;
-      // Schmal liegt das Eigenschaften-Blatt über der unteren Hälfte: nur der obere Teil zählt als sichtbar.
+      // On narrow screens the properties sheet covers the lower half: only the top part counts as visible.
       const visible = sheetCovers() ? 0.36 : 1;
       const inside = x > vb.x + 10 && x < vb.x + vb.w - 10 && y > vb.y + 10 && y < vb.y + vb.h * visible - 10;
       if (!inside) vb = { ...vb, x: x - vb.w / 2, y: y - (vb.h * visible) / 2 };
@@ -118,7 +145,7 @@
 
   const sheetCovers = () => innerWidth < 700;
 
-  // Detailansicht: eine Reihe bildschirmfüllend zeigen
+  // Detail view: show one row filling the screen
   $effect(() => {
     const z = editor.railZoom;
     if (!z) return;
@@ -143,13 +170,32 @@
 
   const viewBox = $derived(printing ? `${-MARGIN} ${-MARGIN} ${totalW + 2 * MARGIN} ${totalH + 2 * MARGIN}` : `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
 
-  // ---------- Zeiger ----------
+  // ---------- Pointer ----------
   interface Hit {
     field: number;
     row: number;
-    /** Position auf der Hutschiene in mm. */
+    /** Position on the DIN rail in mm. */
     x: number;
     onRail: boolean;
+  }
+
+  /** Control in the header of a row. */
+  interface RowAction {
+    name: "busbar" | "start" | "up" | "down";
+    field: number;
+    row: number;
+  }
+
+  function runAction(a: RowAction) {
+    const cfg = railConfig(plan, a.field, a.row);
+    if (a.name === "busbar") {
+      const order: RailConfig["busbar"][] = ["none", "1P", "3P"];
+      editor.setRail(a.field, a.row, { busbar: order[(order.indexOf(cfg.busbar) + 1) % order.length] });
+    } else if (a.name === "start") {
+      editor.setRail(a.field, a.row, { start: PHASES[(PHASES.indexOf(cfg.start) + 1) % PHASES.length] });
+    } else {
+      editor.swapRows(a.field, a.row, a.row + (a.name === "up" ? -1 : 1));
+    }
   }
 
   function toWorld(e: { clientX: number; clientY: number }) {
@@ -162,18 +208,18 @@
     const row = Math.floor((p.y - HEAD) / ROW_H);
     if (field < 0 || field >= plan.board.fields || row < 0 || row >= plan.board.rows) return null;
     const x = p.x - railX(field);
-    return { field, row, x, onRail: x >= -PAD && x <= railW + PAD };
+    return { field, row, x, onRail: x >= -PAD && x <= railW + PAD && p.y >= railY(row) - 3 };
   }
 
   type Ghost = { field: number; row: number; x: number; width: number; ok: boolean };
   let ghost = $state<Ghost | null>(null);
-  /** Gerät, das gerade gezogen wird. */
+  /** Device currently being dragged. */
   let draggingId = $state<string | null>(null);
 
   function ghostFor(def: DeviceDef, width: number, hit: Hit, grabOffset: number, ignoreId?: string): Ghost {
     const wanted = hit.x - grabOffset;
-    const x = nearestFreeX(plan, def, width, hit.field, hit.row, wanted, ignoreId);
-    return { field: hit.field, row: hit.row, x: x ?? Math.max(0, Math.min(railW - width, wanted)), width, ok: x != null };
+    const fit = fitAt(plan, def, width, hit.field, hit.row, wanted, ignoreId);
+    return { field: hit.field, row: hit.row, x: fit?.x ?? Math.max(0, Math.min(railW - width, wanted)), width, ok: fit != null };
   }
 
   const pointers = new Map<number, { x: number; y: number }>();
@@ -183,6 +229,7 @@
     startY: number;
     vb0: typeof vb;
     deviceId: string | null;
+    action: RowAction | null;
     railRow: { field: number; row: number } | null;
     grab: number;
     pinch0: number;
@@ -196,13 +243,13 @@
     try {
       svg!.setPointerCapture(e.pointerId);
     } catch {
-      /* Zeiger ist schon wieder weg (z. B. sehr kurzer Tipp) */
+      /* pointer already gone (e.g. very short tap) */
     }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       if (gesture?.timer) clearTimeout(gesture.timer);
-      gesture = { kind: "pinch", startX: (a.x + b.x) / 2, startY: (a.y + b.y) / 2, vb0: { ...vb }, deviceId: null, railRow: null, grab: 0, pinch0: Math.hypot(a.x - b.x, a.y - b.y), timer: null };
+      gesture = { kind: "pinch", startX: (a.x + b.x) / 2, startY: (a.y + b.y) / 2, vb0: { ...vb }, deviceId: null, action: null, railRow: null, grab: 0, pinch0: Math.hypot(a.x - b.x, a.y - b.y), timer: null };
       ghost = null;
       return;
     }
@@ -210,10 +257,12 @@
     const deviceId = target.closest<SVGGElement>("[data-device]")?.dataset.device ?? null;
     const railEl = target.closest<SVGGElement>("[data-rail]");
     const railRow = railEl ? { field: Number(railEl.dataset.field), row: Number(railEl.dataset.row) } : null;
+    const actionEl = target.closest<SVGGElement>("[data-action]");
+    const action = actionEl && railRow ? ({ name: actionEl.dataset.action, ...railRow } as RowAction) : null;
     const d = deviceId ? w.devices.get(deviceId) : null;
     const p = toWorld(e);
-    gesture = { kind: "pending", startX: e.clientX, startY: e.clientY, vb0: { ...vb }, deviceId, railRow, grab: d ? p.x - railX(d.field) - d.x : 0, pinch0: 0, timer: null };
-    // Touch: Gerät erst nach langem Drücken ziehen, sonst verschiebt die Geste die Ansicht.
+    gesture = { kind: "pending", startX: e.clientX, startY: e.clientY, vb0: { ...vb }, deviceId, action, railRow, grab: d ? p.x - railX(d.field) - d.x : 0, pinch0: 0, timer: null };
+    // Touch: drag a device only after a long press, otherwise the gesture pans the view.
     if (d && editor.editing && !editor.placing && e.pointerType !== "mouse") {
       const g = gesture;
       g.timer = setTimeout(() => {
@@ -233,7 +282,7 @@
     const g = gesture;
 
     if (!g) {
-      // Maus ohne gedrückte Taste: Vorschau beim Platzieren
+      // Mouse without a pressed button: preview while placing
       if (editor.placing && editor.editing && e.pointerType === "mouse") {
         const hit = hitRail(toWorld(e));
         const width = defWidthMM(editor.placing);
@@ -251,7 +300,7 @@
       const k = Math.min(g.vb0.w / 60, Math.max(0.2, dist / Math.max(1, g.pinch0)));
       const nw = g.vb0.w / k;
       const nh = g.vb0.h / k;
-      // Der Punkt unter dem Startmittelpunkt wandert mit dem aktuellen Mittelpunkt mit
+      // The point under the start centre moves along with the current centre
       const wx = g.vb0.x + ((g.startX - r.left) / r.width) * g.vb0.w;
       const wy = g.vb0.y + ((g.startY - r.top) / r.height) * g.vb0.h;
       vb = { x: wx - ((cx - r.left) / r.width) * nw, y: wy - ((cy - r.top) / r.height) * nh, w: nw, h: nh };
@@ -298,7 +347,8 @@
     }
     if (g.kind !== "pending") return;
 
-    // Antippen bzw. Klick
+    // Tap or click
+    if (g.action && editor.editing) return runAction(g.action);
     const hit = hitRail(toWorld(e));
     if (editor.placing && editor.editing) {
       if (hit?.onRail) {
@@ -333,10 +383,10 @@
     }
   }
 
-  // ---------- Darstellung ----------
+  // ---------- Rendering ----------
   const COLOR: Record<Conductor, string> = { L1: "var(--l1)", L2: "var(--l2)", L3: "var(--l3)", N: "var(--n)", PE: "var(--pe)" };
 
-  /** Farbstreifen am unteren Gerätrand: ein Segment je Pol. */
+  /** Colour strip at the bottom of a device: one segment per pole. */
   function poles(d: Device): (Conductor | null)[] {
     const def = w.def(d);
     const ins = def.inputs.filter((p) => p.kind !== "ctrl");
@@ -344,7 +394,7 @@
     return def.outputs.map((p) => w.outputPotential(d.id, p.id));
   }
 
-  /** Schriftgröße für hochkant beschriftete, schmale Geräte. */
+  /** Font size for narrow devices labelled vertically. */
   const narrowSize = (width: number) => Math.min(7, Math.max(2.8, width * 0.42));
   const fit2 = (s: string, mm: number, size: number) => {
     const max = Math.max(1, Math.floor(mm / (size * 0.56)));
@@ -361,6 +411,9 @@
     poles: (Conductor | null)[];
     narrow: boolean;
     role: string;
+    /** Width and RCD group, e.g. "4 TE · RCD A". */
+    meta: string;
+    tip: string;
   }
 
   const shapes = $derived<Shape[]>(
@@ -368,11 +421,14 @@
       .filter((d) => d.field < plan.board.fields && d.row < plan.board.rows)
       .map((d) => {
         const def = w.def(d);
-        return { d, x: railX(d.field) + d.x, y: railY(d.row), name: d.label, kind: def.label, tech: d.tech, poles: poles(d), narrow: d.width < 30, role: def.role };
+        const group = w.group(d);
+        const meta = widthText(d.width, def) + (group ? ` · RCD ${group}` : "");
+        const tip = [d.label || def.label, d.label ? def.label : "", d.tech, meta, `Phase: ${w.phaseText(d)}`].filter(Boolean).join("\n");
+        return { d, x: railX(d.field) + d.x, y: railY(d.row), name: d.label, kind: def.label, tech: d.tech, poles: poles(d), narrow: d.width < 30, role: def.role, meta, tip };
       }),
   );
 
-  /** Geräte, die mit der Auswahl verbunden sind (speisen sie oder hängen daran). */
+  /** Devices connected to the selection (feeding it or hanging on it). */
   const related = $derived.by(() => {
     const d = editor.selectedDevice;
     const ids = new Set<string>();
@@ -386,23 +442,25 @@
   });
 
   const rails = $derived.by(() => {
-    const out: { f: number; r: number; x: number; y: number; bar: (Conductor | null | undefined)[]; selected: boolean }[] = [];
+    const out: { f: number; r: number; x: number; y: number; bar: (Conductor | null | undefined)[]; selected: boolean; cfg: RailConfig; usage: string }[] = [];
     const sel = editor.selection;
     for (let f = 0; f < plan.board.fields; f++) {
       for (let r = 0; r < plan.board.rows; r++) {
         const cfg = railConfig(plan, f, r);
-        // Unter einem einspeisenden Gerät (RCD, Hauptschalter) liegt keine Schiene: sie beginnt an dessen Abgang.
+        // No busbar underneath a feeding device (RCD, main switch): it starts at its outgoing side.
         const feeders = w.onRail(f, r).filter((d) => w.def(d).busbarFeed);
         const covered = (x: number) => feeders.some((d) => x > d.x && x < d.x + d.width);
         const bar =
           cfg.busbar === "none" ? [] : Array.from({ length: plan.board.te }, (_, i) => (covered(i * TE + TE / 2) ? undefined : w.busbarPhaseAt(f, r, i * TE + 1)));
-        out.push({ f, r, x: railX(f), y: railY(r), bar, selected: sel?.kind === "rail" && sel.field === f && sel.row === r });
+        out.push({ f, r, x: railX(f), y: railY(r), bar, selected: sel?.kind === "rail" && sel.field === f && sel.row === r, cfg, usage: railUsage(plan, f, r) });
       }
     }
     return out;
   });
 
   const cursor = $derived(editor.placing && editor.editing ? "copy" : "grab");
+  const edit = $derived(editor.editing && editor.canEdit);
+  const BUSBAR_TEXT = { none: "keine", "1P": "1-phasig", "3P": "3-phasig" } as const;
 </script>
 
 <div class="board" bind:this={host}>
@@ -425,12 +483,44 @@
     {#each { length: plan.board.fields } as _, f}
       <rect class="field" x={fieldX(f)} y="0" width={fieldW} height={totalH} rx="3" />
       <text class="field-title" x={fieldX(f) + PAD} y="9.5">Feld {f + 1}</text>
+      <text class="field-meta" x={fieldX(f) + fieldW - PAD} y="9.5">{plan.board.rows} Reihen · {plan.board.te} TE</text>
     {/each}
 
     {#each rails as rail (`${rail.f}:${rail.r}`)}
       <g data-rail data-field={rail.f} data-row={rail.r} class="rail" class:selected={rail.selected}>
         <rect class="rail-hit" x={fieldX(rail.f) + 1} y={rail.y - ROW_TOP + 1} width={fieldW - 2} height={ROW_H - 2} rx="2" />
-        <text class="rail-label" x={fieldX(rail.f) + PAD / 2 + LABEL_W / 2} y={rail.y + DEV_H / 2 + 2}>R{rail.r + 1}</text>
+        <text class="row-title" x={rail.x} y={rail.y - 8}>Reihe {rail.r + 1}</text>
+        {#if !edit || railW >= 190}<text class="row-usage" x={rail.x + railW} y={rail.y - 8}>{rail.usage}</text>{/if}
+        {#if edit}
+          <g class="chip no-print" data-action="busbar" transform="translate({rail.x + 32} {rail.y - 16})">
+            <title>Stromschiene umschalten: keine → 1-phasig → 3-phasig</title>
+            <rect width="56" height="12" rx="2" />
+            <text x="28" y="8.3">Schiene: {BUSBAR_TEXT[rail.cfg.busbar]}</text>
+          </g>
+          {#if rail.cfg.busbar !== "none"}
+            <g class="chip no-print" data-action="start" transform="translate({rail.x + 91} {rail.y - 16})">
+              <title>{rail.cfg.busbar === "1P" ? "Phase" : "Startphase"} der Schiene wechseln</title>
+              <rect width="16" height="12" rx="2" />
+              <text x="8" y="8.3">{rail.cfg.start}</text>
+            </g>
+          {/if}
+          {#if rail.r > 0}
+            <g class="chip no-print" data-action="up" transform="translate({rail.x + 110} {rail.y - 16})">
+              <title>Reihe nach oben</title>
+              <rect width="12" height="12" rx="2" />
+              <text x="6" y="8.6">↑</text>
+            </g>
+          {/if}
+          {#if rail.r < plan.board.rows - 1}
+            <g class="chip no-print" data-action="down" transform="translate({rail.x + 125} {rail.y - 16})">
+              <title>Reihe nach unten</title>
+              <rect width="12" height="12" rx="2" />
+              <text x="6" y="8.6">↓</text>
+            </g>
+          {/if}
+        {:else if rail.cfg.busbar !== "none"}
+          <text class="row-info" x={rail.x + 32} y={rail.y - 8}>Schiene {BUSBAR_TEXT[rail.cfg.busbar]} ab {rail.cfg.start}</text>
+        {/if}
         <rect class="din" x={rail.x - 3} y={rail.y + DEV_H / 2 - 8} width={railW + 6} height="16" rx="1" />
         {#each { length: plan.board.te + 1 } as _, i}
           <line class="tick" x1={rail.x + i * TE} x2={rail.x + i * TE} y1={rail.y + DEV_H / 2 - 8} y2={rail.y + DEV_H / 2 + 8} />
@@ -454,6 +544,7 @@
         class:dim={(editor.matches != null && !editor.matches.has(s.d.id)) || draggingId === s.d.id}
         transform="translate({s.x} {s.y})"
       >
+        <title>{s.tip}</title>
         <rect class="body" width={s.d.width} height={DEV_H} rx="1.2" />
         <rect class="role" x="0.6" y="0.6" width={Math.max(0, s.d.width - 1.2)} height="3.4" rx="0.8" />
         {#if s.poles.length}
@@ -469,7 +560,8 @@
         {:else}
           <text class="t-name" x={s.d.width / 2} y="18" text-anchor="middle" font-size="6.4">{fit2(s.name || s.kind, s.d.width - 3, 6.4)}</text>
           {#if s.name}<text class="t-sub" x={s.d.width / 2} y="27" text-anchor="middle" font-size="4.8">{fit2(s.kind, s.d.width - 3, 4.8)}</text>{/if}
-          <text class="t-tech" x={s.d.width / 2} y={DEV_H - 11} text-anchor="middle" font-size="5">{fit2(s.tech, s.d.width - 3, 5)}</text>
+          <text class="t-tech" x={s.d.width / 2} y={DEV_H - 18} text-anchor="middle" font-size="5">{fit2(s.tech, s.d.width - 3, 5)}</text>
+          <text class="t-sub" x={s.d.width / 2} y={DEV_H - 10.5} text-anchor="middle" font-size="4.2">{fit2(s.meta, s.d.width - 3, 4.2)}</text>
         {/if}
         {#if s.d.status === "new"}<circle class="new-dot" cx={s.d.width - 3} cy="7.5" r="1.6" />{/if}
       </g>
@@ -529,14 +621,44 @@
     stroke: var(--accent);
     stroke-width: 0.5;
   }
-  .rail-label {
-    font-size: 5.4px;
-    font-weight: 650;
+  .field-meta {
+    font-size: 4.6px;
     fill: var(--text-3);
-    text-anchor: middle;
+    text-anchor: end;
   }
-  .rail.selected .rail-label {
+  .row-title {
+    font-size: 6.2px;
+    font-weight: 650;
+    fill: var(--text-2);
+  }
+  .rail.selected .row-title {
     fill: var(--accent);
+  }
+  .row-usage,
+  .row-info {
+    font-size: 5.4px;
+    fill: var(--text-3);
+  }
+  .row-usage {
+    text-anchor: end;
+  }
+  .chip {
+    cursor: pointer;
+  }
+  .chip rect {
+    fill: var(--surface);
+    stroke: var(--border-strong);
+    stroke-width: 0.35;
+  }
+  .chip:hover rect {
+    fill: var(--accent-soft);
+    stroke: var(--accent);
+  }
+  .chip text {
+    font-size: 5.6px;
+    font-weight: 600;
+    fill: var(--text);
+    text-anchor: middle;
   }
   .din {
     fill: var(--rail);

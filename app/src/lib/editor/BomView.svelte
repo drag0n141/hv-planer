@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Stückliste mit CSV-Export. */
+  /** Bill of materials with CSV export. */
   import { downloadFile, fileName } from "../api";
   import { bomCsv, buildBom } from "../domain/reports";
   import Button from "../ui/Button.svelte";
@@ -24,7 +24,7 @@
     <p class="empty">{onlyNew ? "Keine als „Neu“ markierten Geräte." : "Noch keine Geräte im Plan."}</p>
   {:else}
     <table class="table">
-      <thead><tr><th class="num">Menge</th><th>Gerät</th><th>Technische Angabe</th><th>Breite</th><th class="cat">Kategorie</th></tr></thead>
+      <thead><tr><th class="num">Menge</th><th>Bauteil</th><th>Ausführung</th><th>Breite / Stück</th><th class="cat">Gesamtbreite</th></tr></thead>
       <tbody>
         {#each rows as r (r.label + r.tech + r.width)}
           <tr>
@@ -32,11 +32,11 @@
             <td>{r.label}</td>
             <td>{r.tech}</td>
             <td class="nowrap">{r.width}</td>
-            <td class="cat">{r.category}</td>
+            <td class="cat nowrap">{r.total}</td>
           </tr>
         {/each}
       </tbody>
-      <tfoot><tr><td class="num"><b>{total}</b></td><td colspan="4">Geräte gesamt</td></tr></tfoot>
+      <tfoot><tr><td class="num"><b>{total}</b></td><td colspan="4">Bauteile gesamt · Platzhalter wie „Reserve“ zählen nicht mit</td></tr></tfoot>
     </table>
   {/if}
 </div>

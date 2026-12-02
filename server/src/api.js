@@ -6,7 +6,7 @@ import { planSchema } from "./db.js";
 
 const MAX_NAME = 120;
 
-/** Prüft die Plan-Nutzlast grob; die Fachlogik bleibt im Frontend. */
+/** Rough check of the plan payload; the domain logic stays in the frontend. */
 function parsePayload(body) {
   const name = String(body?.name ?? "").trim().slice(0, MAX_NAME) || "Unbenannter Plan";
   const data = body?.data;
@@ -25,7 +25,7 @@ export function createApiRouter(db, config) {
     next();
   });
 
-  // Nutzer merken, damit sie als Freigabe-Ziel auswählbar sind
+  // Remember users so they can be selected as share targets
   r.use((req, _res, next) => {
     db.upsertUser({ sub: req.user.sub, name: req.user.name, email: req.user.email });
     next();
@@ -46,7 +46,7 @@ export function createApiRouter(db, config) {
   const RANK = { viewer: 1, editor: 2, owner: 3 };
   const NEED = { read: 1, write: 2, owner: 3 };
 
-  /** Lädt den Plan und prüft die Berechtigung. Fremde Pläne wirken wie nicht vorhanden (404). */
+  /** Loads the plan and checks the permission. Other users' plans behave as if missing (404). */
   function loadPlan(req, res, need = "read") {
     const id = Number.parseInt(req.params.id, 10);
     const plan = Number.isInteger(id) ? db.getPlan(id) : null;
@@ -67,13 +67,13 @@ export function createApiRouter(db, config) {
     res.json({ sub: req.user.sub, name: req.user.name, email: req.user.email, admin: req.user.admin === true });
   });
 
-  // Auswählbare Nutzer für Freigaben (alle, die sich schon angemeldet haben, außer man selbst)
+  // Users selectable for shares (everyone who has signed in before, except yourself)
   r.get("/users", (req, res) => {
     res.json(db.searchUsers(req.user.sub, req.query.q));
   });
 
-  // Ohne Angabe nur Pläne im bisherigen Format: Die alte Oberfläche unter "/" kann
-  // Pläne der neuen (Schema 2) nicht lesen. Die neue Oberfläche fragt mit format=all.
+  // Without a parameter only plans in the previous format: the previous interface at "/"
+  // cannot read plans of the new one (schema 2). The new interface asks with format=all.
   r.get("/plans", (req, res) => {
     const format = req.query.format;
     const want = format === "all" ? null : format === "v2" ? 2 : 1;
@@ -148,7 +148,7 @@ export function createApiRouter(db, config) {
     });
   });
 
-  // ----- Freigaben (Betrachter / Bearbeiter), nur der Besitzer verwaltet sie -----
+  // ----- Shares (viewer / editor), managed by the owner only -----
   r.get("/plans/:id/shares", (req, res) => {
     const plan = loadPlan(req, res, "owner");
     if (!plan) return;
@@ -167,7 +167,7 @@ export function createApiRouter(db, config) {
     res.json(db.listShares(plan.id));
   });
 
-  // Besitzer entzieht eine Freigabe; Empfänger können sich selbst entfernen („Verlassen“)
+  // The owner revokes a share; recipients may remove themselves ("leave")
   r.delete("/plans/:id/shares/:sub", (req, res) => {
     const plan = loadPlan(req, res, "read");
     if (!plan) return;
@@ -177,7 +177,7 @@ export function createApiRouter(db, config) {
     res.json({ ok: true });
   });
 
-  // ----- Gerätekatalog: lesen dürfen alle, pflegen nur Admins -----
+  // ----- Device catalog: everyone may read, only admins maintain it -----
   r.get("/catalog", (req, res) => {
     const all = db.listCatalog();
     res.json(req.user.admin === true ? all : all.filter((e) => !e.hidden));
@@ -194,7 +194,7 @@ export function createApiRouter(db, config) {
     const current = db.getCatalogEntry(String(req.params.id));
     if (!current) return res.status(404).json({ error: "not found" });
     const hidden = req.body?.hidden === true;
-    // Eingebaute Geräte kommen aus dem Code; hier lässt sich nur die Sichtbarkeit ändern.
+    // Built-in devices come from the code; only their visibility can be changed here.
     if (current.builtin) return res.json(db.setCatalogHidden(current.id, hidden));
     const v = validateDef(req.body);
     if (v.error) return res.status(400).json({ error: v.error });
@@ -209,7 +209,7 @@ export function createApiRouter(db, config) {
     res.json({ ok: true });
   });
 
-  // Unbekannte API-Pfade: JSON statt HTML
+  // Unknown API paths: JSON instead of HTML
   r.use((_req, res) => res.status(404).json({ error: "not found" }));
   return r;
 }

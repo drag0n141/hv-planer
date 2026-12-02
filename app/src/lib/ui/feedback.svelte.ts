@@ -1,4 +1,4 @@
-/** Kurze Rückmeldungen (Toasts) und Rückfragen, als Ersatz für alert()/confirm(). */
+/** Short notifications (toasts) and confirmations, replacing alert()/confirm(). */
 
 export interface Toast {
   id: number;

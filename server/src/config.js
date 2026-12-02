@@ -18,8 +18,8 @@ const list = (v) =>
     .filter(Boolean);
 
 /**
- * Liest und prüft die Konfiguration aus Umgebungsvariablen.
- * Wirft bei fehlenden Pflichtwerten, damit Fehlkonfigurationen sofort auffallen.
+ * Reads and validates the configuration from environment variables.
+ * Throws on missing required values so misconfiguration shows up immediately.
  */
 export function loadConfig(env = process.env) {
   const authDisabled = bool(env.AUTH_DISABLED);
@@ -29,7 +29,7 @@ export function loadConfig(env = process.env) {
     appUrl: String(env.APP_URL || "").replace(/\/+$/, ""),
     dbPath: env.DB_PATH || path.resolve(here, "../data/hv-planer.sqlite"),
     webDir: env.WEB_DIR || path.resolve(here, "../../web"),
-    // Gebaute neue Oberfläche (app/dist), ausgeliefert unter /v2
+    // Built new interface (app/dist), served below /v2
     appDir: env.APP_DIR || path.resolve(here, "../../app/dist"),
     authDisabled,
     sessionSecret: env.SESSION_SECRET || "",
@@ -41,11 +41,11 @@ export function loadConfig(env = process.env) {
       providerName: env.OIDC_PROVIDER_NAME || "OIDC Provider",
       issuer: env.OIDC_ISSUER_URL || "",
       clientId: env.OIDC_CLIENT_ID || "",
-      // Ohne Secret: öffentlicher Client (nur PKCE)
+      // Without a secret: public client (PKCE only)
       clientSecret: env.OIDC_CLIENT_SECRET || "",
       scopes: env.OIDC_SCOPES || "openid email profile",
       allowHttp: bool(env.OIDC_ALLOW_HTTP),
-      // Mitglieder dieser Gruppe dürfen den Gerätekatalog pflegen. Leer = niemand.
+      // Members of this group may maintain the device catalog. Empty = nobody.
       adminGroup: String(env.OIDC_ADMIN_GROUP || "").trim(),
       groupsClaim: String(env.OIDC_GROUPS_CLAIM || "groups").trim(),
     },
@@ -64,10 +64,10 @@ export function loadConfig(env = process.env) {
       throw new Error("SESSION_SECRET muss mindestens 32 Zeichen lang sein.");
     }
   }
-  if (cfg.appUrl) new URL(cfg.appUrl); // früh scheitern bei ungültiger URL
+  if (cfg.appUrl) new URL(cfg.appUrl); // fail early on an invalid URL
 
   cfg.secureCookies = cfg.appUrl.startsWith("https://");
-  // Redirect-URI, die im Identity Provider eingetragen werden muss
+  // Redirect URI that has to be registered at the identity provider
   cfg.redirectUri = cfg.appUrl ? `${cfg.appUrl}/api/auth/oidc/callback` : "";
   return cfg;
 }

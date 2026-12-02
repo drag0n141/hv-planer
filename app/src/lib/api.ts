@@ -1,5 +1,11 @@
-/** Zugriff auf die Server-API. Bei abgelaufener Sitzung geht es zur Anmeldung und danach zurück. */
+/** Server API access. On an expired session the user goes to the login and comes back afterwards. */
 import type { CatalogEntry, DeviceDef } from "./domain/types";
+
+/**
+ * Called when the session has expired. If it returns true the page stays where it is
+ * (unsaved changes are not lost); otherwise the browser goes to the login page.
+ */
+export const session = { onExpired: null as null | (() => boolean) };
 
 export class ApiError extends Error {
   constructor(
@@ -24,7 +30,7 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
     throw new ApiError(0, "Server nicht erreichbar.");
   }
   if (res.status === 401) {
-    location.assign(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`);
+    if (!session.onExpired?.()) location.assign(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`);
     throw new ApiError(401, "Sitzung abgelaufen.");
   }
   const json = await res.json().catch(() => null);

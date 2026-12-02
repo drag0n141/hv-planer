@@ -1,11 +1,12 @@
 <script lang="ts">
-  /** Elementliste: Tabelle auf breiten, Karten auf schmalen Bildschirmen. */
+  /** Device list: table on wide screens, cards on narrow ones. */
   import { deviceList } from "../domain/reports";
   import { editor } from "./editor.svelte";
 
   let { onopen }: { onopen: (id: string) => void } = $props();
   const rows = $derived(deviceList(editor.plan, editor.wiring).filter((r) => !editor.matches || editor.matches.has(r.id)));
   const selected = $derived(editor.selectedDevice?.id);
+  const edit = $derived(editor.editing && editor.canEdit);
 </script>
 
 <div class="view">
@@ -22,7 +23,12 @@
             <td class="nowrap">{r.position}</td>
             <td>{r.device}<div class="hint">{r.tech}</div></td>
             <td class="nowrap">{r.phase}</td>
-            <td>{r.label}{#if r.status === "new"} <span class="badge new">Neu</span>{/if}{#if r.group} <span class="badge">{r.group}</span>{/if}</td>
+            <td class="label-cell">
+              {#if edit}
+                <input class="input cell-input" value={r.label} placeholder="z. B. Wohnzimmer Steckdosen" aria-label="Bezeichnung {r.position}" onclick={(e) => e.stopPropagation()} oninput={(e) => editor.patch(r.id, { label: e.currentTarget.value }, "label")} />
+              {:else}{r.label}{/if}
+              {#if r.status === "new"} <span class="badge new">Neu</span>{/if}{#if r.group} <span class="badge">RCD {r.group}</span>{/if}
+            </td>
             <td>{r.from}</td>
             <td>{r.to}</td>
           </tr>
@@ -53,6 +59,21 @@
   }
   .nowrap {
     white-space: nowrap;
+  }
+  .label-cell {
+    min-width: 200px;
+  }
+  .cell-input {
+    min-height: 30px;
+    margin: -3px 0 2px;
+    padding: 0 var(--s2);
+    font-size: var(--fs-sm);
+  }
+  @media print {
+    .cell-input {
+      border: 0;
+      padding: 0;
+    }
   }
   .cards {
     display: none;

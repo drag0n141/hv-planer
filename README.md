@@ -72,20 +72,41 @@ Who may sign in is controlled by the identity provider (e.g. by assigning the ap
 
 ## New interface (`/v2`)
 
-- **Views:** cabinet (SVG, pan and zoom, pinch on touch), device list, logic tree, circuit diagram with separate
-  N and PE paths, bill of materials with CSV export, plausibility check. Every view prints via the menu.
+The new interface covers the functions of the previous planner and adds a device catalog, a view mode and a layout
+that works on phones.
+
+- **Views:** cabinet (SVG, pan and zoom, pinch on touch) with a rail detail view and TE ruler, device list (labels
+  editable in place), logic plan by RCD group (or as a feed tree from the sources), circuit diagram with one sheet
+  per RCD, symbols and separate N/PE, a sheet for surge protection, bill of materials with CSV export, plausibility
+  check. Every view prints via the menu.
+- **Cabinet:** TE devices snap to whole TE, terminal blocks to 0.1 mm and to neighbouring edges. Placing, moving or
+  widening a device pushes the devices to its right along. Every device can be resized (TE in half steps or mm).
+  Busbar, start phase and row order are set directly in each row's header; "Phasen automatisch ausgleichen" rotates
+  the start phases L1/L3/L2 and re-attaches wired breakers accordingly.
+- **Phases and wiring:** unwired breakers take their phase from the row's busbar, which follows the actual phase
+  order of the RCD 4P, main switch or changeover switch to its left. Outputs with the wrong phase or no free slot
+  cannot be selected; the RCD 4P (and devices marked as such in the catalog) may be fed with rotated phases.
+  A device can also be fixed to L1/L2/L3/N or documented as 3P or "none". Main-line tap-off terminals connect a
+  complete outlet set in one step.
+- **RCD groups** are set on the RCD and inherited by every device behind it; logic plan, circuit diagram and the
+  neutral-conductor hint follow the group.
 - **View and edit mode:** phones and tablets start in view mode – tap a device to see what feeds it and what it
   supplies, or use the search. Editing is one tap away: pick a device from the palette and tap a rail; drag with the
   mouse or long-press on touch. Undo/redo, autosave, conflict detection, version history and sharing work as before.
+  If the session expires, the editor stays open with a notice; after signing in again (e.g. in another tab) pending
+  changes are saved.
 - **Device catalog:** the built-in devices live in `server/src/catalog-builtin.js` and are synced into the database
   on start. Catalog admins add their own devices at `/v2/admin` (width in TE or mm, inputs, outputs, which input an
-  output passes on, busbar behaviour), hide built-in ones or copy them as a template. Built-in devices cannot be
-  edited, so application updates never overwrite local changes.
+  output passes on, busbar behaviour, rotated phases, circuit symbol, placeholder), hide built-in ones or copy them
+  as a template. Built-in devices cannot be edited, so application updates never overwrite local changes.
 - **Catalog admins** are the members of `OIDC_ADMIN_GROUP`. The provider has to send the groups claim; many need an
   extra scope for that (e.g. add `groups` to `OIDC_SCOPES`). The role is read at sign-in, so a change takes effect
   with the next login.
 - **Plans keep a snapshot** of the device definitions they use. Changing or deleting a catalog entry never alters
   existing plans; the device properties offer an update when the catalog entry has changed.
+- **Per browser** (not stored in the plan): zoom and viewport per plan, "Zur Auswahl springen", rail detail view.
+
+Not carried over from the previous planner: the Shelly 2PM operating modes and opening the planner via `file://`.
 
 ### Plans from the previous interface
 

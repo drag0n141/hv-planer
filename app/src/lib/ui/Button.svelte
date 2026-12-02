@@ -5,10 +5,10 @@
 
   type Props = HTMLButtonAttributes & {
     variant?: "default" | "primary" | "ghost" | "danger";
-    /** Auf dunkler Kopfzeile. */
+    /** On the dark header bar. */
     chrome?: boolean;
     icon?: IconName;
-    /** Nur Symbol; label wird dann als Tooltip und für Screenreader verwendet. */
+    /** Icon only; label is then used as tooltip and for screen readers. */
     iconOnly?: boolean;
     label?: string;
     active?: boolean;

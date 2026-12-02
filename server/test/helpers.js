@@ -14,7 +14,7 @@ export function makeWebDir() {
   return dir;
 }
 
-/** Stellvertreter für die gebaute neue Oberfläche (app/dist). */
+/** Stand-in for the built new interface (app/dist). */
 export function makeAppDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hv-app-"));
   fs.mkdirSync(path.join(dir, "assets"));
@@ -59,7 +59,7 @@ export function sessionCookie(sub, name = sub, { secret = SECRET, expOffset = 36
   return `hv_session=${encodeURIComponent(token)}`;
 }
 
-/** Kleiner JSON-Client mit Cookie und Pflicht-Header. */
+/** Small JSON client with cookie and required header. */
 export function client(base, cookie) {
   return async (method, url, body, extraHeaders = {}) => {
     const headers = { "X-HV-Client": "1", ...extraHeaders };
@@ -75,7 +75,7 @@ export function client(base, cookie) {
     try {
       json = await res.clone().json();
     } catch {
-      /* kein JSON */
+      /* not JSON */
     }
     return { status: res.status, json, res };
   };

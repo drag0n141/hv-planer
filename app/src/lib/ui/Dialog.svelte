@@ -5,7 +5,7 @@
   type Props = {
     open: boolean;
     title: string;
-    /** Breite auf großen Bildschirmen. */
+    /** Width on large screens. */
     size?: "sm" | "md" | "lg";
     onclose: () => void;
     children: Snippet;
@@ -89,7 +89,7 @@
     border-top: 1px solid var(--border);
     background: var(--surface-2);
   }
-  /* Auf dem Handy als Vollbild, damit Formulare Platz haben */
+  /* Full screen on phones so forms have room */
   @media (max-width: 600px) {
     dialog,
     dialog.sm,

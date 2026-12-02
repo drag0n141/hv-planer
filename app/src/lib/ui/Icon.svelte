@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  // Eigene, schlichte Liniensymbole (24er Raster).
+  // Own, simple line icons (24 px grid).
   const PATHS = {
     back: "M15 5l-7 7 7 7",
     plus: "M12 5v14M5 12h14",

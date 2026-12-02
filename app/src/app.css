@@ -1,11 +1,11 @@
 /*
- * Design-Tokens und Grundstile. Farben, Abstände, Radien und Schriftgrößen
- * werden nur hier festgelegt; Komponenten verwenden ausschließlich die Variablen.
+ * Design tokens and base styles. Colours, spacing, radii and font sizes
+ * are defined here only; components use nothing but these variables.
  */
 :root {
   color-scheme: light dark;
 
-  /* Flächen und Text */
+  /* Surfaces and text */
   --bg: #eef1f4;
   --surface: #ffffff;
   --surface-2: #f6f8fa;
@@ -20,7 +20,7 @@
   --chrome-text-2: #a9b4c0;
   --chrome-border: #33404f;
 
-  /* Akzent und Zustände */
+  /* Accent and states */
   --accent: #0b6bcb;
   --accent-hover: #0958a8;
   --accent-soft: #e2effc;
@@ -34,7 +34,7 @@
   --info: #3d5a80;
   --info-soft: #e6edf5;
 
-  /* Leiterfarben nach DIN VDE 0100-510 */
+  /* Conductor colours per DIN VDE 0100-510 */
   --l1: #8a5a2b;
   --l2: #1c1c1c;
   --l3: #8b929b;
@@ -51,7 +51,7 @@
   --device-stroke: #6b7583;
   --device-text: #1a2029;
 
-  /* Maße */
+  /* Dimensions */
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
@@ -181,7 +181,7 @@ textarea {
   outline-offset: 2px;
 }
 
-/* ---------- Formularfelder ---------- */
+/* ---------- Form fields ---------- */
 .input,
 .select {
   width: 100%;
@@ -190,7 +190,7 @@ textarea {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--surface);
-  /* 16px verhindert das automatische Zoomen von iOS beim Fokussieren */
+  /* 16px prevents iOS from zooming in on focus */
   font-size: max(var(--fs-md), 16px);
 }
 @media (pointer: fine) {
@@ -268,7 +268,7 @@ textarea {
   accent-color: var(--accent);
 }
 
-/* ---------- Karten, Tabellen, Abzeichen ---------- */
+/* ---------- Cards, tables, badges ---------- */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -343,7 +343,7 @@ textarea {
   color: var(--accent);
 }
 
-/* Leiter-Kennzeichen: farbiger Punkt plus Text, damit es nicht nur an der Farbe hängt */
+/* Conductor tag: coloured dot plus text so the meaning never relies on colour alone */
 .cond {
   display: inline-flex;
   align-items: center;
@@ -390,7 +390,7 @@ textarea {
   display: none;
 }
 
-/* ---------- Druck ---------- */
+/* ---------- Print ---------- */
 @media print {
   :root {
     color-scheme: light;

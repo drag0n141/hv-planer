@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Versionsverlauf: ältere Stände ansehen und wiederherstellen (als neue Version). */
+  /** Version history: view older states and restore them (as a new version). */
   import { api, formatDate, type HistoryEntry } from "../api";
   import { app } from "../app.svelte";
   import { loadPlanData } from "../domain/legacy";

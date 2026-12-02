@@ -16,22 +16,23 @@
       <h3>Schrank aufbauen</h3>
       <ol>
         <li>Unter <b>Menü → Schrankgröße</b> Felder, Reihen und TE je Reihe festlegen.</li>
-        <li>Gerät in der Palette wählen und auf eine Reihe klicken. TE-Geräte rasten auf halbe TE, Reihenklemmen auf 0,1 mm und an Nachbarkanten.</li>
-        <li>Gerät anklicken, um Bezeichnung, technische Angabe, Status (Bestand/Neu), Breite und RCD-Gruppe zu ändern.</li>
+        <li>Gerät in der Palette wählen und auf eine Reihe klicken. TE-Geräte rasten auf ganze TE, Reihenklemmen auf 0,1 mm und an Nachbarkanten. Ist die Stelle belegt, rücken die Geräte rechts davon nach.</li>
+        <li>Gerät anklicken, um Bezeichnung, technische Angabe, Status (Bestand/Neu), Breite (TE in halben Schritten oder mm), Phase und RCD-Gruppe zu ändern. Die Bezeichnung lässt sich auch direkt in der Liste eintragen.</li>
         <li>Verschieben: mit der Maus ziehen, am Touchscreen lange drücken und ziehen. Die Pfeiltasten rücken um einen Rasterschritt.</li>
       </ol>
     </section>
     <section>
       <h3>Stromschienen und Phasen</h3>
-      <p>Eine Reihe anklicken (links auf „R1“ oder in die freie Fläche), um ihre Stromschiene einzustellen: keine, 1-phasig oder 3-phasig mit Startphase. Geräte wie LS-Schalter übernehmen ihre Phase von der Schiene. Sitzt links ein RCD oder Hauptschalter, folgt die Schiene dessen tatsächlicher Phasenfolge – auch wenn sie bewusst verdreht eingespeist wird. <b>Phasen ausgleichen</b> verteilt die Startphasen reihum.</p>
+      <p>In der Kopfzeile jeder Reihe stellst du die Stromschiene ein (keine, 1-phasig, 3-phasig), wechselst die Startphase und tauschst die Reihe mit ↑/↓ nach oben oder unten. Nur eine eingestellte Schiene legt Phasen fest; eine reine Hutschiene nicht. Sitzt links ein RCD 4P, Hauptschalter oder Umschalter, folgt die Schiene dessen tatsächlicher Phasenfolge – auch wenn sie bewusst verdreht eingespeist wird. <b>Phasen automatisch ausgleichen</b> verteilt die Startphasen reihum (L1, L3, L2).</p>
+      <p>Eine <b>RCD-Gruppe</b> (z. B. „A“) trägst du am RCD ein. Alle Geräte dahinter übernehmen sie automatisch; Logikplan und Stromlaufplan gliedern sich danach.</p>
     </section>
     <section>
       <h3>Verdrahtung</h3>
-      <p>Externe Zuleitungen legst du unter <b>Menü → Externe Quellen</b> an. In den Eigenschaften eines Geräts wählst du je Eingang die Quelle oder verbindest alle Eingänge auf einmal. Unter „Abgänge“ lassen sich Ziele direkt anhängen. N und PE werden unabhängig vom Außenleiter geführt.</p>
+      <p>Externe Zuleitungen legst du unter <b>Menü → Externe Quellen</b> an. In den Eigenschaften eines Geräts wählst du je Eingang die Quelle oder verbindest alle Eingänge auf einmal. Unter „Abgänge“ lassen sich Ziele direkt anhängen; bei Abzweigklemmen ein kompletter Abgang in einem Schritt. Ausgänge mit falscher Phase oder ohne freien Platz sind gesperrt. N und PE werden unabhängig vom Außenleiter geführt.</p>
     </section>
     <section>
       <h3>Auswertungen</h3>
-      <p><b>Liste</b> zeigt alle Geräte nach Feld, Reihe und Position. <b>Logikplan</b> zeigt den Einspeisebaum, <b>Stromlaufplan</b> jeden Stromkreis mit L, N und PE. <b>Stückliste</b> fasst gleiche Geräte zusammen und exportiert CSV. <b>Prüfung</b> meldet offene Klemmen, ungültige Verweise und ungenutzte Abgänge. Jede Ansicht lässt sich über das Menü drucken.</p>
+      <p><b>Liste</b> zeigt alle Geräte nach Feld, Reihe und Position. <b>Logikplan</b> zeigt je RCD-Gruppe die Pfade bis zum Endgerät (oder den Einspeisebaum ab der Quelle), <b>Stromlaufplan</b> je RCD ein Blatt mit Schaltzeichen und getrenntem L, N und PE. Die <b>Detailansicht</b> unter dem Schrank zeigt die gewählte Reihe vergrößert mit TE-Lineal. <b>Stückliste</b> fasst gleiche Geräte zusammen und exportiert CSV. <b>Prüfung</b> meldet offene Klemmen, ungültige Verweise und ungenutzte Abgänge. Jede Ansicht lässt sich über das Menü drucken.</p>
     </section>
     <section>
       <h3>Tastatur</h3>

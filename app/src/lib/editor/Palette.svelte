@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Gerätepalette: Katalog nach Kategorie, mit Suche. Auswahl = Gerät, das als Nächstes gesetzt wird. */
+  /** Device palette: catalog by category, with search. Selection = device placed next. */
   import { app } from "../app.svelte";
   import { widthText } from "../domain/plan";
   import { defWidthMM, type CatalogEntry } from "../domain/types";

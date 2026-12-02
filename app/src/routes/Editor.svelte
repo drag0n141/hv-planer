@@ -1,20 +1,23 @@
 <script lang="ts">
-  import { downloadFile, fileName, formatDate } from "../lib/api";
+  import { formatDate } from "../lib/api";
   import { app } from "../lib/app.svelte";
   import { balancePhases } from "../lib/domain/plan";
   import { checkPlan } from "../lib/domain/reports";
+  import AboutDialog from "../lib/editor/AboutDialog.svelte";
   import BoardDialog from "../lib/editor/BoardDialog.svelte";
   import Board from "../lib/editor/Board.svelte";
   import BomView from "../lib/editor/BomView.svelte";
   import CheckView from "../lib/editor/CheckView.svelte";
   import CircuitView from "../lib/editor/CircuitView.svelte";
   import { editor, type View } from "../lib/editor/editor.svelte";
+  import ExportDialog from "../lib/editor/ExportDialog.svelte";
   import HelpDialog from "../lib/editor/HelpDialog.svelte";
   import HistoryDialog from "../lib/editor/HistoryDialog.svelte";
   import Inspector from "../lib/editor/Inspector.svelte";
   import ListView from "../lib/editor/ListView.svelte";
   import LogicView from "../lib/editor/LogicView.svelte";
   import Palette from "../lib/editor/Palette.svelte";
+  import RailDetail from "../lib/editor/RailDetail.svelte";
   import ShareDialog from "../lib/editor/ShareDialog.svelte";
   import SourcesDialog from "../lib/editor/SourcesDialog.svelte";
   import Button from "../lib/ui/Button.svelte";
@@ -27,7 +30,7 @@
   let error = $state("");
   let menuOpen = $state(false);
   let paletteOpen = $state(false);
-  let dialog = $state<null | "board" | "sources" | "history" | "share" | "help">(null);
+  let dialog = $state<null | "board" | "sources" | "history" | "share" | "help" | "export" | "about">(null);
 
   $effect(() => {
     status = "loading";
@@ -38,7 +41,12 @@
         status = "error";
       },
     );
-    return () => editor.close();
+    // After signing in again, save pending changes
+    app.onResume = () => void editor.save();
+    return () => {
+      app.onResume = null;
+      editor.close();
+    };
   });
 
   const VIEWS: { id: View; label: string }[] = [
@@ -77,8 +85,8 @@
     action();
   }
 
-  function exportJson() {
-    downloadFile(`${fileName(editor.plan.name)}.json`, JSON.stringify(editor.plan, null, 2), "application/json");
+  async function clearPlan() {
+    if (await feedback.confirm("Plan leeren", "Alle Geräte, Quellen und Stromschienen dieses Plans entfernen? Name und Schrankgröße bleiben; mit „Rückgängig“ lässt es sich zurückholen.", { confirmLabel: "Leeren", danger: true })) editor.clear();
   }
 
   async function adopt() {
@@ -176,15 +184,22 @@
             {/if}
             <button role="menuitem" onclick={() => menu(() => (dialog = "sources"))}>Externe Quellen … <span class="badge">{editor.plan.sources.length}</span></button>
             {#if edit}
-              <button role="menuitem" onclick={() => menu(() => editor.commit(balancePhases(editor.plan)))}>Phasen ausgleichen</button>
+              <button role="menuitem" onclick={() => menu(() => { if (editor.commit(balancePhases(editor.plan))) feedback.toast("Abgangsschienen auf L1 / L3 / L2 rotierend verteilt."); })}>Phasen automatisch ausgleichen</button>
+              <button role="menuitem" onclick={() => menu(clearPlan)}>Plan leeren …</button>
+            {/if}
+            <hr />
+            <button role="menuitemcheckbox" aria-checked={editor.autoJump} onclick={() => menu(() => editor.setAutoJump(!editor.autoJump))}>Zur Auswahl springen <span class="tick">{editor.autoJump ? "✓" : ""}</span></button>
+            {#if edit}
+              <button role="menuitemcheckbox" aria-checked={editor.showDetail} onclick={() => menu(() => editor.setShowDetail(!editor.showDetail))}>Detailansicht Hutschiene <span class="tick">{editor.showDetail ? "✓" : ""}</span></button>
             {/if}
             <hr />
             {#if editor.canEdit}<button role="menuitem" onclick={() => menu(() => (dialog = "history"))}>Verlauf …</button>{/if}
             {#if editor.meta?.permission === "owner" && !editor.legacy}<button role="menuitem" onclick={() => menu(() => (dialog = "share"))}>Teilen …</button>{/if}
-            <button role="menuitem" onclick={() => menu(exportJson)}>Als JSON exportieren</button>
+            <button role="menuitem" onclick={() => menu(() => (dialog = "export"))}>Als JSON exportieren …</button>
             <button role="menuitem" onclick={() => menu(() => setTimeout(() => print(), 50))}>{viewLabel} drucken</button>
             <hr />
-            <button role="menuitem" onclick={() => menu(() => (dialog = "help"))}>Hilfe</button>
+            <button role="menuitem" onclick={() => menu(() => (dialog = "help"))}>Hilfe / Anleitung</button>
+            <button role="menuitem" onclick={() => menu(() => (dialog = "about"))}>Über</button>
           </div>
         {/if}
       </div>
@@ -239,17 +254,20 @@
             {/if}
           </div>
         {/if}
-        <div class="content">
+        <div class="content" class:board-view={editor.view === "board"}>
           {#if editor.view === "board"}
-            <Board />
-            {#if edit && editor.placing}
-              <div class="placing no-print">
-                <span class="grow truncate"><b>{editor.placing.label}</b> setzen: Reihe wählen</span>
-                <Button label="Fertig" onclick={() => (editor.placing = null)} />
-              </div>
-            {:else if edit}
-              <div class="fab no-print"><Button variant="primary" icon="plus" label="Gerät" onclick={() => (paletteOpen = true)} /></div>
-            {/if}
+            <div class="board-wrap">
+              <Board />
+              {#if edit && editor.placing}
+                <div class="placing no-print">
+                  <span class="grow"><b>{editor.placing.label}</b> setzen: Position in einer Reihe wählen. Belegte Geräte rücken bei Bedarf nach rechts.</span>
+                  <Button label="Fertig" onclick={() => (editor.placing = null)} />
+                </div>
+              {:else if edit}
+                <div class="fab no-print"><Button variant="primary" icon="plus" label="Gerät" onclick={() => (paletteOpen = true)} /></div>
+              {/if}
+            </div>
+            {#if edit && editor.showDetail}<RailDetail />{/if}
           {:else if editor.view === "list"}
             <ListView onopen={open} />
           {:else if editor.view === "logic"}
@@ -275,6 +293,8 @@
   <SourcesDialog open={dialog === "sources"} onclose={() => (dialog = null)} />
   <HistoryDialog open={dialog === "history"} onclose={() => (dialog = null)} />
   <HelpDialog open={dialog === "help"} onclose={() => (dialog = null)} />
+  <ExportDialog open={dialog === "export"} onclose={() => (dialog = null)} />
+  <AboutDialog open={dialog === "about"} onclose={() => (dialog = null)} />
   <ShareDialog planId={dialog === "share" ? (editor.meta?.id ?? null) : null} onclose={() => (dialog = null)} />
 {/if}
 
@@ -285,7 +305,7 @@
     height: 100dvh;
   }
 
-  /* ---------- Kopfzeile ---------- */
+  /* ---------- Header ---------- */
   .top {
     display: flex;
     align-items: center;
@@ -399,7 +419,7 @@
     border-top: 1px solid var(--border);
   }
 
-  /* ---------- Ansichten-Leiste ---------- */
+  /* ---------- View tabs ---------- */
   .tabs {
     display: flex;
     gap: var(--s1);
@@ -446,7 +466,7 @@
     color: var(--danger);
   }
 
-  /* ---------- Arbeitsfläche ---------- */
+  /* ---------- Work area ---------- */
   .main {
     flex: 1;
     display: grid;
@@ -479,6 +499,20 @@
     flex: 1;
     min-height: 0;
   }
+  .content.board-view {
+    display: flex;
+    flex-direction: column;
+  }
+  .board-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+  .tick {
+    min-width: 1em;
+    color: var(--accent);
+    font-weight: 700;
+  }
   .placing,
   .fab {
     position: absolute;
@@ -489,7 +523,8 @@
     display: flex;
     align-items: center;
     gap: var(--s3);
-    max-width: calc(100% - 80px);
+    max-width: min(calc(100% - 80px), 520px);
+    font-size: var(--fs-sm);
     padding: var(--s2) var(--s2) var(--s2) var(--s4);
     border-radius: var(--radius);
     background: var(--chrome);
@@ -497,7 +532,7 @@
     box-shadow: var(--shadow);
   }
 
-  /* Schmal: Palette als Schublade, Eigenschaften als Blatt von unten */
+  /* Narrow: palette as a drawer, properties as a bottom sheet */
   .left {
     position: fixed;
     inset: 0 auto 0 0;
@@ -547,7 +582,7 @@
     padding-right: 52px;
   }
 
-  /* Tablet: Eigenschaften als schwebende Spalte rechts */
+  /* Tablet: properties as a floating column on the right */
   @media (min-width: 700px) {
     .right {
       inset: auto var(--s3) var(--s3) auto;
@@ -575,7 +610,7 @@
     }
   }
 
-  /* Desktop: drei feste Spalten */
+  /* Desktop: three fixed columns */
   @media (min-width: 1100px) {
     .main {
       grid-template-columns: minmax(0, 1fr) 340px;

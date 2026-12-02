@@ -7,9 +7,9 @@ import { loadConfig } from "../src/config.js";
 import { SECRET, makeWebDir } from "./helpers.js";
 
 /**
- * Ende-zu-Ende-Test des Anmeldeablaufs gegen einen echten OIDC-Provider
- * (node-oidc-provider mit Dev-Login). Geprüft werden Authorization Code mit
- * PKCE, State/Nonce, die drei Client-Authentifizierungen und die Freigabelisten.
+ * End-to-end test of the login flow against a real OIDC provider
+ * (node-oidc-provider with dev login). Covers authorization code with
+ * PKCE, state/nonce, the three client authentication methods and the allow lists.
  */
 
 const freePort = () =>
@@ -20,7 +20,7 @@ const freePort = () =>
     });
   });
 
-/** Minimaler Cookie-Speicher mit Pfad-Auswertung (alle Server laufen auf 127.0.0.1). */
+/** Minimal cookie store with path handling (all servers run on 127.0.0.1). */
 class Jar {
   cookies = new Map();
   header(path) {
@@ -49,7 +49,7 @@ class Jar {
 
 async function request(jar, url, init = {}) {
   const u = new URL(url);
-  // Keine wiederverwendeten Verbindungen: Die Test-App startet mehrfach auf demselben Port.
+  // No reused connections: the test app starts several times on the same port.
   const headers = { Connection: "close", ...(init.headers || {}) };
   const cookie = jar.header(u.pathname);
   if (cookie) headers.Cookie = cookie;
@@ -58,7 +58,7 @@ async function request(jar, url, init = {}) {
   return res;
 }
 
-/** Folgt Weiterleitungen und füllt die Dev-Formulare des Providers aus. */
+/** Follows redirects and fills in the provider's dev forms. */
 async function browserLogin(jar, startUrl, account, { stopAtCallbackOf } = {}) {
   let url = startUrl;
   for (let i = 0; i < 20; i++) {
@@ -72,7 +72,7 @@ async function browserLogin(jar, startUrl, account, { stopAtCallbackOf } = {}) {
     const formHtml = body.match(/<form[\s\S]*?<\/form>/)?.[0];
     const action = formHtml?.match(/action="([^"]+)"/)?.[1];
     if (res.status === 200 && action) {
-      // Versteckte Felder (z. B. prompt=login|consent) übernehmen, Zugangsdaten ergänzen
+      // Take over hidden fields (e.g. prompt=login|consent), add credentials
       const form = new URLSearchParams();
       for (const m of formHtml.matchAll(/<input[^>]*>/g)) {
         const name = m[0].match(/name="([^"]+)"/)?.[1];
@@ -171,7 +171,7 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
     await new Promise((r) => providerServer.close(r));
   });
 
-  /** Kompletter Browser-Ablauf bis zum Callback; liefert die Callback-URL des Providers. */
+  /** Complete browser flow up to the callback; returns the provider's callback URL. */
   async function startLogin(jar, account, redirect) {
     const q = redirect === undefined ? "" : `?redirect=${encodeURIComponent(redirect)}`;
     const start = await request(jar, `${base}/api/auth/oidc/initiate${q}`);
@@ -186,7 +186,7 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
       headers: { "X-HV-Client": "1", "Content-Type": "application/json" },
       body: JSON.stringify({ code }),
     });
-  /** Callback aufrufen und, falls erfolgreich, den Austausch-Code einlösen. */
+  /** Calls the callback and, if successful, redeems the exchange code. */
   async function finishLogin(jar, callbackUrl) {
     const cb = await request(jar, callbackUrl);
     const loc = cb.status === 302 ? new URL(cb.headers.get("location"), base) : null;
@@ -201,7 +201,7 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
       try {
         const jar = new Jar();
 
-        // 1. ohne Sitzung: API 401, Seite leitet zur Login-Seite, /login und /config sind öffentlich
+        // 1. without a session: API 401, page redirects to the login page, /login and /config are public
         assert.equal((await request(jar, `${base}/api/plans`)).status, 401);
         const entry = await request(jar, `${base}/`);
         assert.equal(entry.status, 302);
@@ -212,7 +212,7 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
         const pub = await (await request(jar, `${base}/api/auth/oidc/config`)).json();
         assert.deepEqual(pub, { enabled: true, providerName: "Test-IdP" });
 
-        // 2. Start beim Provider (PKCE, State, Nonce, Browser-Bindung)
+        // 2. start at the provider (PKCE, state, nonce, browser binding)
         const { start, authUrl, callbackUrl } = await startLogin(jar, "alice", "/");
         const u = new URL(authUrl);
         assert.equal(u.searchParams.get("code_challenge_method"), "S256");
@@ -223,14 +223,14 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
         assert.equal(u.searchParams.get("scope"), "openid email profile");
         assert.match(start.headers.get("set-cookie"), /hv_oidc_state=.*HttpOnly.*SameSite=Lax/);
 
-        // 3. Callback → einmaliger Code, noch keine Sitzung
+        // 3. callback → one-time code, no session yet
         const { cb, loc, code, ex } = await finishLogin(jar, callbackUrl);
         assert.equal(cb.status, 302);
         assert.equal(loc.pathname, "/login");
         assert.ok(code, "Austausch-Code fehlt");
         assert.equal(jar.get("hv_oidc_state"), undefined, "Bindungs-Cookie sollte gelöscht sein");
 
-        // 4. Austausch → Sitzung
+        // 4. exchange → session
         assert.equal(ex.status, 200);
         const body = await ex.json();
         assert.equal(body.redirectUrl, "/");
@@ -241,7 +241,7 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
         assert.equal((await me.json()).email, "alice@example.com");
         assert.equal((await request(jar, `${base}/`)).status, 200);
 
-        // 5. Code ist einmalig
+        // 5. code can be used once only
         assert.equal((await exchange(new Jar(), code)).status, 400);
 
         // 6. Abmelden
@@ -320,14 +320,14 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
       const bad = await request(jar, tampered.href);
       assert.equal(new URL(bad.headers.get("location"), base).searchParams.has("code"), false);
 
-      // Der State wurde durch den Fehlversuch nicht verbraucht, aber das Bindungs-Cookie ist weg:
-      // ein untergeschobener Callback-Link in einem fremden Browser (ohne Cookie) scheitert.
+      // The state was not consumed by the failed attempt, but the binding cookie is gone:
+      // a planted callback link in a foreign browser (without the cookie) fails.
       const stranger = await request(new Jar(), callbackUrl);
       const loc = new URL(stranger.headers.get("location"), base);
       assert.equal(loc.searchParams.has("code"), false);
       assert.match(loc.searchParams.get("error"), /nicht von diesem Browser/);
 
-      // Wiederverwendung desselben Callbacks im selben Browser: State ist verbraucht
+      // Reusing the same callback in the same browser: the state is consumed
       const jar2 = new Jar();
       const first = await startLogin(jar2, "alice");
       const r1 = await finishLogin(jar2, first.callbackUrl);

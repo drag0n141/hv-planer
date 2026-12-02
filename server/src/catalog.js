@@ -1,7 +1,8 @@
-/** Prüfung und Normalisierung von Gerätedefinitionen aus dem Admin-UI. */
+/** Validation and normalisation of device definitions from the admin UI. */
 
 export const ROLES = ["rcd", "protection", "switch", "distribution", "terminal", "meter", "control", "spd", "other"];
 export const PORT_KINDS = ["L", "L1", "L2", "L3", "N", "PE", "ctrl"];
+export const SYMBOLS = ["breaker", "fuse", "rcd", "rcbo", "switch", "changeover", "contactor", "relay", "terminal", "spd", "meter", "supply", "distribution", "box"];
 
 const PORT_ID = /^[^\s|]{1,16}$/u;
 const MAX_INPUTS = 40;
@@ -10,8 +11,8 @@ const MAX_OUTPUTS = 80;
 const text = (v, max) => String(v ?? "").trim().slice(0, max);
 
 /**
- * Liefert { def } mit bereinigter Definition oder { error } mit einer Meldung für den Nutzer.
- * Die ID wird hier nicht vergeben; sie kommt vom Aufrufer.
+ * Returns { def } with the cleaned definition or { error } with a message for the user.
+ * The ID is not assigned here; it comes from the caller.
  */
 export function validateDef(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return { error: "Gerätedefinition fehlt." };
@@ -21,6 +22,7 @@ export function validateDef(body) {
   const category = text(body.category, 40);
   if (!category) return { error: "Kategorie fehlt." };
   if (!ROLES.includes(body.role)) return { error: "Unbekannte Geräteart." };
+  if (body.symbol != null && body.symbol !== "" && !SYMBOLS.includes(body.symbol)) return { error: "Unbekanntes Schaltzeichen." };
 
   const unit = body.width?.unit;
   const value = Number(body.width?.value);
@@ -65,6 +67,9 @@ export function validateDef(body) {
   }
 
   const def = { label, tech: text(body.tech, 80), category, role: body.role, width: { unit, value }, inputs, outputs };
+  if (body.symbol) def.symbol = body.symbol;
+  if (body.permutable) def.permutable = true;
+  if (body.placeholder) def.placeholder = true;
   if (body.resizable) def.resizable = true;
   if (body.busbarFed) def.busbarFed = true;
   if (body.busbarFeed) def.busbarFeed = true;

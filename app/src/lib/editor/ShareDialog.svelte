@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Freigaben eines Plans verwalten (nur Besitzer). */
+  /** Manage the shares of a plan (owner only). */
   import { api, type Share } from "../api";
   import Button from "../ui/Button.svelte";
   import Dialog from "../ui/Dialog.svelte";

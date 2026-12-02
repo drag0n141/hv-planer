@@ -1,21 +1,35 @@
 /**
- * Import von Plänen des bisherigen HV-Planers (JSON bis V6.66) in Schema 2.
- * Unbekannte Gerätetypen bleiben als Platzhalter ohne Anschlüsse erhalten.
+ * Import of plans from the previous HV-Planer (JSON up to V6.66) into schema 2.
+ * Unknown device types are kept as placeholders without terminals.
  */
-import { SCHEMA, TE, emptyPlan, type Device, type DeviceDef, type Phase, type Plan } from "./types";
+import { SCHEMA, TE, emptyPlan, railKey, type Device, type DeviceDef, type DevicePhase, type Phase, type Plan } from "./types";
 import { stripCatalogFields } from "./plan";
 import { Wiring, isLineKind } from "./wiring";
 
 const BUILTIN = "builtin:";
-/** Eingänge, die im neuen Katalog anders heißen: Typ → alt → neu. */
+/** Inputs that have a different name in the new catalog: type → old → new. */
 const INPUT_RENAMES: Record<string, Record<string, string>> = {
   change: { "N1.1": "N.1", N2: "N.2" },
 };
-/** Alte Sammelausgänge, die jetzt je Leiter getrennt sind. */
+/** Old combined outputs that are now split per conductor. */
 const OUTPUT_RENAMES: Record<string, Record<string, string>> = {
   term2: { OUT: "L" },
   term3: { OUT: "L" },
 };
+
+/**
+ * Phase the old device types were created with. If an old plan holds exactly this
+ * value, the user set nothing and the phase is derived here ("auto").
+ */
+const OLD_DEFAULT_PHASE: Record<string, string> = {
+  rcd2: "none", rcd4: "3P", ls3: "3P", d02: "3P", hla: "3P", hlak5_1to3: "3P", hlak5_1to3_compact: "3P", meter: "3P",
+  shelly_pro_3em: "3P", spd: "3P", main: "3P", change: "3P", termN: "N", reserve: "none", custom: "none",
+};
+
+function importPhase(type: string, value: unknown): DevicePhase {
+  if (value == null || value === "auto" || value === (OLD_DEFAULT_PHASE[type] ?? "auto")) return "auto";
+  return value === "L1" || value === "L2" || value === "L3" || value === "N" || value === "3P" || value === "none" ? value : "auto";
+}
 
 export const isLegacyPlan = (data: unknown): boolean =>
   !!data && typeof data === "object" && (data as { schema?: unknown }).schema !== SCHEMA && Array.isArray((data as { devices?: unknown }).devices);
@@ -47,7 +61,7 @@ export function importLegacy(data: Raw, catalog: DeviceDef[]): Plan {
     const type = String(r.type ?? "custom");
     let def = byId.get(BUILTIN + type);
     if (!def) {
-      // Typ gibt es im neuen Katalog nicht: als Platzhalter übernehmen.
+      // Type does not exist in the new catalog: keep it as a placeholder.
       def = {
         id: `legacy:${type}`,
         label: String(r.label || type),
@@ -61,7 +75,9 @@ export function importLegacy(data: Raw, catalog: DeviceDef[]): Plan {
       };
     }
     plan.defs[def.id] ??= structuredClone(stripCatalogFields(def));
-    const width = r.mode === "mm" || (r.widthMM != null && r.widthTE == null) ? num(r.widthMM, 5.2) : num(r.widthTE ?? r.width, 1) * TE;
+    // As in the previous program, the device type decides whether the width is in mm or TE.
+    const exactMM = def.width.unit === "mm" || r.mode === "mm";
+    const width = exactMM ? num(r.widthMM, def.width.unit === "mm" ? def.width.value : 5.2) : num(r.widthTE ?? r.width, def.width.value) * TE;
     const label = String(r.label ?? "");
     const device: Device = {
       id: nodeId(r.id),
@@ -72,7 +88,7 @@ export function importLegacy(data: Raw, catalog: DeviceDef[]): Plan {
       row: num(r.row, 0),
       x: r.xMM != null ? num(r.xMM, 0) : num(r.slot, 0) * TE,
       width,
-      phase: isPhase(r.phase) ? r.phase : "auto",
+      phase: importPhase(type, r.phase),
       group: String(r.group ?? ""),
       status: r.installStatus === "new" ? "new" : "existing",
       inputs: {},
@@ -83,7 +99,7 @@ export function importLegacy(data: Raw, catalog: DeviceDef[]): Plan {
 
   const outPort = (from: string, port: string) => OUTPUT_RENAMES[typeOf.get(from) ?? ""]?.[port] ?? port;
 
-  // 1. Einzeln verdrahtete Eingänge
+  // 1. Individually wired inputs
   raw.forEach((r, i) => {
     const d = plan.devices[i];
     const type = typeOf.get(d.id)!;
@@ -97,7 +113,7 @@ export function importLegacy(data: Raw, catalog: DeviceDef[]): Plan {
     }
   });
 
-  // 2. Alte Sammelverbindung "Eingang von": auf die noch freien Eingänge verteilen
+  // 2. Old combined "input from": spread over the inputs that are still free
   raw.forEach((r, i) => {
     if (r.inputFrom == null) return;
     const d = plan.devices[i];
@@ -120,6 +136,31 @@ export function importLegacy(data: Raw, catalog: DeviceDef[]): Plan {
     }
   });
 
+  // Very old plans have no busbar setting: assume a 3P busbar only where a
+  // multi-pole feeding device (RCD 4P, main switch) sits.
+  if (!data.rowRailModes || typeof data.rowRailModes !== "object") {
+    for (const d of plan.devices) {
+      if (!plan.defs[d.def].busbarFeed) continue;
+      const start = (data.phaseStarts ?? {})[railKey(d.field, d.row)];
+      plan.rails[railKey(d.field, d.row)] = { busbar: "3P", start: isPhase(start) ? start : "L1" };
+    }
+  }
+
+  // Old plans may use a limited output several times: the first connection
+  // stays, further ones are removed so the plan is unambiguous.
+  const used = new Map<string, number>();
+  const w = new Wiring(plan);
+  for (const d of w.ordered()) {
+    for (const [input, l] of Object.entries(d.inputs)) {
+      const max = w.outputsOf(l.from).find((p) => p.id === l.port)?.max;
+      if (max == null) continue;
+      const key = `${l.from}|${l.port}`;
+      const n = (used.get(key) ?? 0) + 1;
+      used.set(key, n);
+      if (n > max) delete d.inputs[input];
+    }
+  }
+
   const ids = [...plan.devices.map((d) => d.id), ...plan.sources.map((s) => s.id)].map((id) => Number(id.slice(1)) || 0);
   plan.seq = Math.max(0, ...ids) + 1;
   return plan;
@@ -127,7 +168,7 @@ export function importLegacy(data: Raw, catalog: DeviceDef[]): Plan {
 
 const DEVICE_DEFAULTS: Partial<Device> = { label: "", tech: "", group: "", phase: "auto", status: "existing" };
 
-/** Bringt einen geladenen Schema-2-Plan in eine vollständige Form (fehlende Felder ergänzen). */
+/** Completes a loaded schema 2 plan (fills in missing fields). */
 export function normalizePlan(data: Raw): Plan {
   const base = emptyPlan();
   const plan: Plan = {
@@ -146,7 +187,7 @@ export function normalizePlan(data: Raw): Plan {
   return plan;
 }
 
-/** Lädt Plan-Daten beliebigen Formats. */
+/** Loads plan data of any format. */
 export function loadPlanData(data: Raw, catalog: DeviceDef[]): { plan: Plan; legacy: boolean } {
   if (isLegacyPlan(data)) return { plan: importLegacy(data, catalog), legacy: true };
   return { plan: normalizePlan(data), legacy: false };

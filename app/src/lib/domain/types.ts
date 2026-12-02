@@ -1,7 +1,7 @@
-/** Plan- und Katalogformat des HV-Planers (Schema 2). Reine Daten, keine UI. */
+/** Plan and catalog format of the HV-Planer (schema 2). Plain data, no UI. */
 
 export const SCHEMA = 2;
-/** Breite einer Teilungseinheit in mm. */
+/** Width of one modular unit (TE) in mm. */
 export const TE = 18;
 
 export type Phase = "L1" | "L2" | "L3";
@@ -10,11 +10,11 @@ export const PHASES: readonly Phase[] = ["L1", "L2", "L3"];
 export const CONDUCTORS: readonly Conductor[] = ["L1", "L2", "L3", "N", "PE"];
 
 /**
- * Art eines Anschlusses:
- *  L        beliebiger Außenleiter
- *  L1/L2/L3 Pol eines mehrpoligen Geräts (Klemmenname; die anliegende Phase darf abweichen)
- *  N, PE    Neutral- bzw. Schutzleiter
- *  ctrl     Steuereingang, wird elektrisch nicht ausgewertet
+ * Kind of a terminal:
+ *  L        any line conductor
+ *  L1/L2/L3 pole of a multi-pole device (terminal name; the applied phase may differ)
+ *  N, PE    neutral and protective earth
+ *  ctrl     control input, not evaluated electrically
  */
 export type PortKind = "L" | Phase | "N" | "PE" | "ctrl";
 export const PORT_KINDS: readonly PortKind[] = ["L", "L1", "L2", "L3", "N", "PE", "ctrl"];
@@ -23,7 +23,7 @@ export interface InputPort {
   id: string;
   label: string;
   kind: PortKind;
-  /** Optionale Gruppierung in der Oberfläche, z. B. "Versorgung" oder "Netz 2". */
+  /** Optional grouping in the UI, e.g. "Versorgung" or "Netz 2". */
   bank?: string;
 }
 
@@ -31,9 +31,9 @@ export interface OutputPort {
   id: string;
   label: string;
   kind: PortKind;
-  /** Eingang, dessen Potential dieser Ausgang weitergibt. null = eigenes Potential laut kind. */
+  /** Input whose potential this output passes on. null = own potential according to kind. */
   from: string | null;
-  /** Maximale Zahl angeschlossener Ziele, null = unbegrenzt. */
+  /** Maximum number of connected targets, null = unlimited. */
   max: number | null;
 }
 
@@ -59,30 +59,40 @@ export const ROLES: readonly DeviceRole[] = [
   "other",
 ];
 
+/** Symbol in the circuit diagram. */
+export const SYMBOLS = ["breaker", "fuse", "rcd", "rcbo", "switch", "changeover", "contactor", "relay", "terminal", "spd", "meter", "supply", "distribution", "box"] as const;
+export type SymbolKind = (typeof SYMBOLS)[number];
+
 export interface DeviceDef {
   id: string;
   label: string;
   tech: string;
   category: string;
   role: DeviceRole;
+  /** Circuit diagram symbol; derived from the role if not set. */
+  symbol?: SymbolKind;
+  /** Line conductors may be connected to poles L1/L2/L3 in any order (e.g. RCD 4P). */
+  permutable?: boolean;
+  /** Placeholder in the plan, not listed in the bill of materials (e.g. Reserve). */
+  placeholder?: boolean;
   width: { unit: "te" | "mm"; value: number };
-  /** Breite darf pro Gerät im Plan geändert werden. */
+  /** Width may be changed per device in the plan. */
   resizable?: boolean;
-  /** Bezieht seine Außenleiter von der Stromschiene der Reihe, solange nichts verdrahtet ist. */
+  /** Takes its line conductors from the row's busbar as long as nothing is wired. */
   busbarFed?: boolean;
-  /** Speist die Stromschiene rechts von sich (z. B. RCD, Hauptschalter). */
+  /** Feeds the busbar to its right (e.g. RCD, main switch). */
   busbarFeed?: boolean;
   inputs: InputPort[];
   outputs: OutputPort[];
 }
 
-/** Katalogeintrag, wie ihn der Server liefert. */
+/** Catalog entry as delivered by the server. */
 export interface CatalogEntry extends DeviceDef {
   builtin: boolean;
   hidden: boolean;
 }
 
-/** Verweis auf einen Ausgang eines Geräts oder einer externen Quelle. */
+/** Reference to an output of a device or an external source. */
 export interface Link {
   from: string;
   port: string;
@@ -90,25 +100,31 @@ export interface Link {
 
 export interface Device {
   id: string;
-  /** Schlüssel in Plan.defs. */
+  /** Key in Plan.defs. */
   def: string;
   label: string;
   tech: string;
   field: number;
   row: number;
-  /** Linke Kante auf der Hutschiene in mm. */
+  /** Left edge on the DIN rail in mm. */
   x: number;
   /** Breite in mm. */
   width: number;
-  /** Fest vorgegebene Phase für unverdrahtete Geräte; "auto" = ableiten. */
-  phase: Phase | "auto";
-  /** RCD-Gruppe (frei wählbarer Name). */
+  /**
+   * Phase setting. "auto" derives it from wiring and busbar; L1/L2/L3/N fix the
+   * phase; "3P" and "none" are documentation only.
+   */
+  phase: DevicePhase;
+  /** RCD group (free name). */
   group: string;
   status: "existing" | "new";
-  /** Verdrahtung: Eingangs-ID → Quelle. */
+  /** Wiring: input ID → source. */
   inputs: Record<string, Link>;
   note?: string;
 }
+
+export type DevicePhase = Phase | "N" | "3P" | "none" | "auto";
+export const DEVICE_PHASES: readonly DevicePhase[] = ["auto", "L1", "L2", "L3", "N", "3P", "none"];
 
 export interface ExternalSource {
   id: string;
@@ -124,14 +140,14 @@ export interface Plan {
   schema: typeof SCHEMA;
   name: string;
   board: { fields: number; rows: number; te: number };
-  /** Stromschienen je Reihe, Schlüssel "feld:reihe" (nullbasiert). */
+  /** Busbars per row, key "field:row" (zero-based). */
   rails: Record<string, RailConfig>;
   sources: ExternalSource[];
   devices: Device[];
-  /** Momentaufnahme der verwendeten Katalogdefinitionen. */
+  /** Snapshot of the catalog definitions in use. */
   defs: Record<string, DeviceDef>;
   insertStatus: "existing" | "new";
-  /** Fortlaufender Zähler für neue IDs. */
+  /** Running counter for new IDs. */
   seq: number;
 }
 

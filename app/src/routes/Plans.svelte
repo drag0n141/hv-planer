@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Planliste: eigene und geteilte Pläne, anlegen, importieren, teilen, löschen. */
+  /** Plan list: own and shared plans; create, import, share, delete. */
   import { api, formatDate, type PlanMeta } from "../lib/api";
   import { app } from "../lib/app.svelte";
   import { loadPlanData } from "../lib/domain/legacy";

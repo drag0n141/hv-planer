@@ -54,19 +54,19 @@ CREATE TABLE IF NOT EXISTS catalog (
 );
 `;
 
-/** Planformat: 1 = bisheriger HV-Planer (V6), 2 = neue Oberfläche. */
+/** Plan format: 1 = previous HV-Planer (V6), 2 = new interface. */
 export const planSchema = (data) => (data?.schema === 2 ? 2 : 1);
 
 /**
- * Öffnet (und legt bei Bedarf an) die SQLite-Datenbank.
- * Alle Schreibzugriffe laufen über kurze, sofort gesperrte Transaktionen.
+ * Opens (and creates if needed) the SQLite database.
+ * All writes run in short, immediately locked transactions.
  */
 export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_000 } = {}) {
   if (dbPath !== ":memory:") fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
   db.exec(SCHEMA);
-  // Nachträglich ergänzte Spalte (Datenbanken aus Version 1.x)
+  // Column added later (databases from version 1.x)
   if (!db.prepare("PRAGMA table_info(plans)").all().some((c) => c.name === "schema")) {
     db.exec("ALTER TABLE plans ADD COLUMN schema INTEGER NOT NULL DEFAULT 1");
   }
@@ -146,14 +146,14 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
       try {
         db.exec("ROLLBACK");
       } catch {
-        /* Transaktion war bereits beendet */
+        /* transaction had already ended */
       }
       throw e;
     }
   }
 
-  // Eingebauten Grundkatalog abgleichen: neue und geänderte Einträge übernehmen,
-  // entfallene entfernen. "Ausgeblendet" und eigene Geräte bleiben unberührt.
+  // Sync the built-in catalog: take over new and changed entries,
+  // remove dropped ones. "Hidden" flags and custom devices stay untouched.
   tx(() => {
     const now = new Date().toISOString();
     const ids = new Set();
@@ -171,14 +171,14 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
     raw: db,
     close: () => db.close(),
 
-    // ----- Gerätekatalog -----
+    // ----- Device catalog -----
     listCatalog: () => q.catalogAll.all().map(entry),
     getCatalogEntry: (id) => entry(q.catalogGet.get(id)) ?? null,
     createCatalogEntry(id, def, hidden = false) {
       q.catalogInsert.run(id, hidden ? 1 : 0, JSON.stringify(def), new Date().toISOString());
       return entry(q.catalogGet.get(id));
     },
-    /** Nur eigene Geräte; eingebaute lassen sich lediglich ausblenden. */
+    /** Custom devices only; built-in ones can only be hidden. */
     updateCatalogEntry(id, def, hidden) {
       q.catalogUpdate.run(JSON.stringify(def), hidden ? 1 : 0, new Date().toISOString(), id);
       return entry(q.catalogGet.get(id));
@@ -197,7 +197,7 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
 
     getPlan: (id) => q.get.get(id) ?? null,
 
-    /** Eigene Pläne plus Pläne, die mit dem Nutzer geteilt wurden. */
+    /** Own plans plus plans shared with the user. */
     listPlans: (sub) => q.list.all(sub, sub),
 
     /** 'owner' | 'editor' | 'viewer' | null */
@@ -207,10 +207,10 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
       return q.sharePermission.get(plan.id, sub)?.permission ?? null;
     },
 
-    /** Merkt sich angemeldete Nutzer, damit man Pläne mit ihnen teilen kann. */
+    /** Remembers signed-in users so plans can be shared with them. */
     upsertUser({ sub, name, email }) {
       const now = new Date();
-      const staleBefore = new Date(now.getTime() - 3600_000).toISOString(); // höchstens stündlich schreiben
+      const staleBefore = new Date(now.getTime() - 3600_000).toISOString(); // write at most once per hour
       q.upsertUser.run(sub, name, email ?? "", now.toISOString(), staleBefore);
     },
 
@@ -227,12 +227,12 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
     removeShare: (planId, sub) => q.delShare.run(planId, sub).changes > 0,
 
     /**
-     * Speichert mit optimistischer Sperre. Liefert
+     * Saves with optimistic locking. Returns
      *  - {status:"ok", version, updated_at}
      *  - {status:"conflict", version, updated_at}
      *  - {status:"missing"}
-     * In den Verlauf wandert der VORHERIGE Stand, aber höchstens alle
-     * historyMinIntervalMs, damit Autosave den Verlauf nicht flutet.
+     * The PREVIOUS state goes into the history, but at most every
+     * historyMinIntervalMs so autosave does not flood the history.
      */
     updatePlan({ id, name, data, schema = 1, expectedVersion, editorName }) {
       return tx(() => {

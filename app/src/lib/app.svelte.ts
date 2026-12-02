@@ -1,5 +1,5 @@
-/** App-weiter Zustand: Route, angemeldeter Nutzer, Gerätekatalog. */
-import { api, type Me } from "./api";
+/** App-wide state: route, signed-in user, device catalog. */
+import { api, session, type Me } from "./api";
 import type { CatalogEntry } from "./domain/types";
 
 const BASE = "/v2";
@@ -19,11 +19,35 @@ class App {
   route = $state<Route>(parse(location.pathname));
   me = $state<Me | null>(null);
   catalog = $state.raw<CatalogEntry[]>([]);
-  /** Rückfrage vor dem Verlassen einer Seite mit ungespeicherten Änderungen. */
+  /** Asks before leaving a page with unsaved changes. */
   guard: (() => boolean) | null = null;
+  /** Session expired: show a notice instead of leaving the page and its changes. */
+  expired = $state(false);
+  /** Called after signing in again (e.g. to save pending changes). */
+  onResume: (() => void) | null = null;
 
   constructor() {
     addEventListener("popstate", () => (this.route = parse(location.pathname)));
+    session.onExpired = () => {
+      // Before the first load there is nothing to lose: go to the login as usual.
+      if (!this.me) return false;
+      this.expired = true;
+      return true;
+    };
+    // Back here after signing in in another tab: check whether we can continue.
+    addEventListener("focus", () => void this.checkSession());
+    document.addEventListener("visibilitychange", () => !document.hidden && void this.checkSession());
+  }
+
+  async checkSession() {
+    if (!this.expired) return;
+    try {
+      this.me = await api.me();
+      this.expired = false;
+      this.onResume?.();
+    } catch {
+      /* still signed out */
+    }
   }
 
   go(path: string) {
@@ -40,7 +64,7 @@ class App {
     this.catalog = await api.catalog();
   }
 
-  /** Geräte für die Palette: sichtbare Einträge, nach Kategorie gruppiert in Katalogreihenfolge. */
+  /** Devices for the palette: visible entries grouped by category, in catalog order. */
   get palette(): { category: string; items: CatalogEntry[] }[] {
     const groups: { category: string; items: CatalogEntry[] }[] = [];
     for (const e of this.catalog) {

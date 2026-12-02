@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Schrankgröße: Felder, Reihen, TE je Reihe. Warnt, bevor Geräte entfallen. */
+  /** Cabinet size: fields, rows, TE per row. Warns before devices are removed. */
   import { outOfBounds, setBoard } from "../domain/plan";
   import { LIMITS } from "../domain/types";
   import Button from "../ui/Button.svelte";

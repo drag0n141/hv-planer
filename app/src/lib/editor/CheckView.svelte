@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Plausibilitätscheck des logischen Modells. */
+  /** Plausibility check of the logical model. */
   import { checkPlan } from "../domain/reports";
   import { editor } from "./editor.svelte";
 

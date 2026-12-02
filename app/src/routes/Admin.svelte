@@ -1,9 +1,10 @@
 <script lang="ts">
-  /** Gerätekatalog pflegen (nur Admins): eigene Geräte anlegen, eingebaute ausblenden oder als Vorlage kopieren. */
+  /** Maintain the device catalog (admins only): add own devices, hide built-in ones or copy them as a template. */
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
   import { stripCatalogFields, widthText } from "../lib/domain/plan";
-  import { PORT_KINDS, ROLES, defWidthMM, type CatalogEntry, type DeviceDef, type DeviceRole, type PortKind } from "../lib/domain/types";
+  import { symbolOf } from "../lib/domain/reports";
+  import { PORT_KINDS, ROLES, SYMBOLS, defWidthMM, type CatalogEntry, type DeviceDef, type DeviceRole, type PortKind, type SymbolKind } from "../lib/domain/types";
   import Button from "../lib/ui/Button.svelte";
   import Dialog from "../lib/ui/Dialog.svelte";
   import { feedback } from "../lib/ui/feedback.svelte";
@@ -18,6 +19,22 @@
     control: "Schalt- / Steuergerät",
     spd: "Überspannungsschutz",
     other: "Sonstiges",
+  };
+  const SYMBOL_LABEL: Record<SymbolKind, string> = {
+    breaker: "Leitungsschutzschalter",
+    fuse: "Sicherung",
+    rcd: "RCD",
+    rcbo: "FI/LS",
+    switch: "Schalter",
+    changeover: "Umschalter",
+    contactor: "Schütz",
+    relay: "Relais / Steuergerät",
+    terminal: "Klemme",
+    spd: "Überspannungsschutz",
+    meter: "Zähler",
+    supply: "Netzteil",
+    distribution: "Verteilklemme",
+    box: "Kasten",
   };
   const KIND_LABEL: Record<PortKind, string> = { L: "Außenleiter", L1: "L1", L2: "L2", L3: "L3", N: "N", PE: "PE", ctrl: "Steuereingang" };
 
@@ -178,14 +195,21 @@
         <label class="field span2"><span>Geräteart</span>
           <select class="select" bind:value={draft.role}>{#each ROLES as r}<option value={r}>{ROLE_LABEL[r]}</option>{/each}</select>
         </label>
+        <label class="field span2"><span>Schaltzeichen im Stromlaufplan</span>
+          <select class="select" value={draft.symbol ?? ""} onchange={(e) => (draft!.symbol = (e.currentTarget.value || undefined) as SymbolKind | undefined)}>
+            <option value="">automatisch ({SYMBOL_LABEL[symbolOf({ ...draft, symbol: undefined, id: "" })]})</option>
+            {#each SYMBOLS as k}<option value={k}>{SYMBOL_LABEL[k]}</option>{/each}
+          </select>
+        </label>
         <label class="field"><span>Breite</span><input class="input" type="number" inputmode="decimal" min="0.1" step={draft.width.unit === "te" ? 0.5 : 0.1} bind:value={draft.width.value} /></label>
         <label class="field"><span>Einheit</span>
           <select class="select" bind:value={draft.width.unit}><option value="te">TE (18 mm)</option><option value="mm">mm</option></select>
         </label>
         <div class="span2 checks">
-          <label class="check"><input type="checkbox" bind:checked={draft.resizable} /> Breite im Plan änderbar</label>
           <label class="check"><input type="checkbox" bind:checked={draft.busbarFed} /> Wird von der Stromschiene versorgt (wie LS)</label>
-          <label class="check"><input type="checkbox" bind:checked={draft.busbarFeed} /> Speist die Stromschiene rechts von sich (wie RCD)</label>
+          <label class="check"><input type="checkbox" bind:checked={draft.busbarFeed} /> Speist die Stromschiene rechts von sich (wie RCD 4P)</label>
+          <label class="check"><input type="checkbox" bind:checked={draft.permutable} /> Außenleiter dürfen vertauscht aufgelegt werden</label>
+          <label class="check"><input type="checkbox" bind:checked={draft.placeholder} /> Platzhalter, nicht in der Stückliste</label>
         </div>
         <datalist id="hv-categories">{#each categories as c}<option value={c}></option>{/each}</datalist>
       </div>
