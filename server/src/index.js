@@ -1,4 +1,5 @@
 import express from "express";
+import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createApiRouter } from "./api.js";
@@ -6,7 +7,7 @@ import { setupAuth } from "./auth.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db.js";
 
-/** Baut die Express-App. Getrennt von start(), damit Tests sie direkt nutzen können. */
+/** Builds the Express app. Separate from start() so tests can use it directly. */
 export function createApp(config, log = console) {
   const db = openDb(config.dbPath, {
     historyKeep: config.historyKeep,
@@ -25,7 +26,7 @@ export function createApp(config, log = console) {
     next();
   });
 
-  // Ohne Anmeldung erreichbar: Health-Check für Kubernetes
+  // Reachable without login: health check for Kubernetes
   app.get("/healthz", (_req, res) => {
     try {
       db.raw.prepare("SELECT 1").get();
@@ -37,15 +38,36 @@ export function createApp(config, log = console) {
 
   const { requireAuth } = setupAuth(app, config, log);
 
-  // Alles Weitere erfordert eine Sitzung
+  // Everything else requires a session
   app.use(requireAuth);
   app.use("/api", createApiRouter(db, config));
+
+  // New interface (single-page app) below /v2. Files with a hash in the name may be
+  // cached forever; all other paths return the start page.
+  const appIndex = path.join(config.appDir, "index.html");
+  app.use(
+    "/v2",
+    express.static(config.appDir, {
+      index: false,
+      redirect: false,
+      setHeaders(res, file) {
+        res.set("Cache-Control", file.includes(`${path.sep}assets${path.sep}`) ? "public, max-age=31536000, immutable" : "no-cache");
+      },
+    })
+  );
+  app.get(/^\/v2(\/.*)?$/, (req, res) => {
+    if (req.path.startsWith("/v2/assets/")) return res.status(404).type("text/plain").send("Not found");
+    if (!fs.existsSync(appIndex)) {
+      return res.status(503).type("text/plain").send("Die neue Oberfläche ist nicht gebaut (cd app && npm run build).");
+    }
+    res.set("Cache-Control", "no-cache").sendFile(appIndex);
+  });
   app.use(
     express.static(config.webDir, {
       index: "index.html",
       setHeaders(res, file) {
         res.set("Cache-Control", "no-cache");
-        // Anleitung & Changelog im Browser anzeigen statt herunterladen
+        // Show the manual and changelog in the browser instead of downloading them
         if (file.endsWith(".md")) res.type("text/plain; charset=utf-8");
       },
     })

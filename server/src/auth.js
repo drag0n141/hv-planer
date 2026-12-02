@@ -11,9 +11,9 @@ const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /**
- * Schutz vor Cross-Site-Anfragen: Browser setzen den Header bei Formularen
- * oder fremden Seiten nicht, und ein Cross-Origin-fetch damit würde einen
- * Preflight auslösen, den dieser Server nie freigibt.
+ * Protection against cross-site requests: browsers do not set the header for forms
+ * or foreign pages, and a cross-origin fetch with it would trigger a
+ * preflight that this server never allows.
  */
 export function requireClientHeader(req, res, next) {
   if (req.get("x-hv-client") !== "1") return res.status(403).json({ error: "missing client header" });
@@ -21,8 +21,8 @@ export function requireClientHeader(req, res, next) {
 }
 
 /**
- * Löst ein Rücksprungziel gegen die App-URL auf und gibt nur Pfad, Query und Hash zurück.
- * Alles, was die Origin der App verlässt, wird verworfen (kein offener Redirect).
+ * Resolves a return target against the app URL and returns only path, query and hash.
+ * Anything leaving the app's origin is discarded (no open redirect).
  */
 export function safeRedirect(value, appUrl, fallback = "/") {
   const v = typeof value === "string" ? value.trim() : "";
@@ -37,6 +37,23 @@ export function safeRedirect(value, appUrl, fallback = "/") {
   } catch {
     return fallback;
   }
+}
+
+/**
+ * Admin is whoever is a member of the configured group according to the groups claim.
+ * The claim may be a list or a single (also comma or space separated) string.
+ */
+export function isAdmin(claims, { adminGroup, groupsClaim }) {
+  if (!adminGroup) return false;
+  const raw = claims?.[groupsClaim];
+  const groups = Array.isArray(raw) ? raw.map(String) : typeof raw === "string" ? raw.split(/[\s,]+/) : [];
+  return groups.includes(adminGroup);
+}
+
+/** Middleware: admins only. Requires a preceding requireAuth. */
+export function requireAdmin(req, res, next) {
+  if (req.user?.admin !== true) return res.status(403).json({ error: "Nur für Administratoren." });
+  next();
 }
 
 function loginPage(providerName) {
@@ -71,17 +88,17 @@ h1{font-size:20px;margin:0 0 10px}.err{color:#a83232}.btn{display:inline-block;m
 }
 
 /**
- * Registriert die Anmelderoute (/login, /api/auth/*) und liefert die Middleware für geschützte Pfade.
+ * Registers the login routes (/login, /api/auth/*) and returns the middleware for protected paths.
  *
- * Ablauf wie bei gängigen Self-Hosted-Apps:
- *   GET  /api/auth/oidc/initiate  → Weiterleitung zum Identity Provider (PKCE, State, Nonce)
- *   GET  /api/auth/oidc/callback  → Code beim Provider einlösen, Nutzer prüfen,
- *                                   Weiterleitung auf /login?code=<einmaliger Austausch-Code>
- *   POST /api/auth/oidc/exchange  → Austausch-Code gegen Sitzung (HttpOnly-Cookie)
- *   GET  /api/auth/oidc/config    → öffentliche Angaben für die Login-Seite
+ * Flow as in common self-hosted apps:
+ *   GET  /api/auth/oidc/initiate  → redirect to the identity provider (PKCE, state, nonce)
+ *   GET  /api/auth/oidc/callback  → redeem the code at the provider, check the user,
+ *                                   redirect to /login?code=<one-time exchange code>
+ *   POST /api/auth/oidc/exchange  → exchange code for a session (HttpOnly cookie)
+ *   GET  /api/auth/oidc/config    → public settings for the login page
  *
- * Die OIDC-Discovery passiert lazy beim ersten Login, damit der Server auch
- * startet, wenn der Identity Provider gerade nicht erreichbar ist.
+ * OIDC discovery happens lazily on the first login so the server also
+ * starts while the identity provider is unreachable.
  */
 export function setupAuth(app, config, log = console) {
   const { oidc: oc } = config;
@@ -103,7 +120,7 @@ export function setupAuth(app, config, log = console) {
           options
         )
         .catch((e) => {
-          discovery = null; // beim nächsten Versuch erneut probieren
+          discovery = null; // try again on the next attempt
           throw e;
         });
     }
@@ -116,6 +133,7 @@ export function setupAuth(app, config, log = console) {
       sub: String(user.sub),
       name: String(user.name || user.email || user.sub).slice(0, 120),
       email: user.email ? String(user.email).slice(0, 200) : "",
+      admin: user.admin === true,
       exp: now() + config.sessionTtlSeconds,
     };
     setCookie(res, SESSION_COOKIE, sign(payload, config.sessionSecret), { maxAge: config.sessionTtlSeconds, secure });
@@ -124,7 +142,7 @@ export function setupAuth(app, config, log = console) {
 
   const toLogin = (res, params) => res.redirect(`/login?${new URLSearchParams(params)}`);
 
-  // ----- öffentliche Routen -----
+  // ----- public routes -----
   app.get("/login", (_req, res) => {
     if (config.authDisabled) return res.redirect("/");
     res.set("Cache-Control", "no-store").type("html").send(loginPage(oc.providerName));
@@ -152,7 +170,7 @@ export function setupAuth(app, config, log = console) {
         const codeVerifier = oidc.randomPKCECodeVerifier();
         const codeChallenge = await oidc.calculatePKCECodeChallenge(codeVerifier);
         store.storeState(state, { codeVerifier, nonce, redirectUrl });
-        // Bindet den Ablauf an diesen Browser (Schutz vor untergeschobenen Callback-Links).
+        // Binds the flow to this browser (protection against planted callback links).
         setCookie(res, STATE_COOKIE, state, { maxAge: 600, path: STATE_COOKIE_PATH, secure });
         const url = oidc.buildAuthorizationUrl(cfg, {
           redirect_uri: config.redirectUri,
@@ -193,8 +211,9 @@ export function setupAuth(app, config, log = console) {
         });
         let claims = { ...tokens.claims() };
 
-        // Fehlt die E-Mail im ID-Token, beim UserInfo-Endpunkt nachfragen.
-        if (!claims.email && tokens.access_token) {
+        // If email or (for the admin role) the groups are missing in the ID token, ask the UserInfo endpoint.
+        const needGroups = oc.adminGroup && claims[oc.groupsClaim] == null;
+        if ((!claims.email || needGroups) && tokens.access_token) {
           try {
             claims = { ...(await oidc.fetchUserInfo(cfg, tokens.access_token, claims.sub)), ...claims };
           } catch (e) {
@@ -210,6 +229,7 @@ export function setupAuth(app, config, log = console) {
             sub: claims.sub,
             name: claims.name || claims.preferred_username || String(claims.email).split("@")[0],
             email: claims.email,
+            admin: isAdmin(claims, oc),
           },
           redirectUrl: stored.redirectUrl || "/",
         });
@@ -235,16 +255,16 @@ export function setupAuth(app, config, log = console) {
     });
   }
 
-  /** Setzt req.user oder beantwortet die Anfrage mit 401 bzw. Weiterleitung zur Login-Seite. */
+  /** Sets req.user or answers with 401 or a redirect to the login page. */
   function requireAuth(req, res, next) {
     if (config.authDisabled) {
-      req.user = { sub: "dev", name: "Entwicklung", email: "" };
+      req.user = { sub: "dev", name: "Entwicklung", email: "", admin: true };
       return next();
     }
     const session = verify(parseCookies(req.headers.cookie)[SESSION_COOKIE], config.sessionSecret, "session");
     if (session) {
       req.user = session;
-      // Gleitende Laufzeit: bei weniger als halber Restzeit Cookie erneuern.
+      // Sliding lifetime: renew the cookie when less than half the time is left.
       if (session.exp - now() < config.sessionTtlSeconds / 2) issueSession(res, session);
       return next();
     }
