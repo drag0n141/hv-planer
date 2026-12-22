@@ -52,7 +52,9 @@
     editor.selectDevice(id, { focus: false });
     const d = w.devices.get(id);
     if (!d || e.pointerType === "touch" || !editor.canEdit) return;
-    svg!.setPointerCapture(e.pointerId);
+    try {
+      svg!.setPointerCapture(e.pointerId);
+    } catch {}
     drag = { id, grab: toMM(e) - d.x, x: d.x, ok: true, moved: false };
   }
   function move(e: PointerEvent) {
@@ -69,6 +71,30 @@
     drag = null;
     if (g?.moved && g.ok && target) editor.move(g.id, target.field, target.row, g.x);
   }
+
+  function deviceKey(e: KeyboardEvent, id: string) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    e.stopPropagation();
+    editor.selectDevice(id, { focus: false });
+  }
+
+  function cancel() {
+    drag = null;
+  }
+
+  function gestures(node: SVGSVGElement) {
+    node.addEventListener("pointermove", move);
+    node.addEventListener("pointerup", up);
+    node.addEventListener("pointercancel", cancel);
+    return {
+      destroy() {
+        node.removeEventListener("pointermove", move);
+        node.removeEventListener("pointerup", up);
+        node.removeEventListener("pointercancel", cancel);
+      },
+    };
+  }
 </script>
 
 {#if target}
@@ -78,8 +104,7 @@
       <Button variant="ghost" icon="close" iconOnly label="Detailansicht ausblenden" onclick={() => editor.setShowDetail(false)} />
     </header>
     <div class="scroll" bind:this={scroller}>
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <svg bind:this={svg} width={railW * SCALE} height={H * SCALE} viewBox="0 0 {railW} {H}" onpointermove={move} onpointerup={up} onpointercancel={() => (drag = null)}>
+      <svg bind:this={svg} width={railW * SCALE} height={H * SCALE} viewBox="0 0 {railW} {H}" role="group" aria-label="Detailansicht Hutschiene" use:gestures>
         <rect class="rail" x="0" y={RULER} width={railW} height={DEV_H} />
         {#each { length: plan.board.te + 1 } as _, i}
           <line class="tick" x1={i * TE} x2={i * TE} y1={RULER - 2.5} y2={RULER + DEV_H} />
@@ -89,7 +114,7 @@
           {@const def = w.def(d)}
           {@const sel = editor.selectedDevice?.id === d.id}
           {@const x = drag?.id === d.id ? drag.x : d.x}
-          <g class="dev" class:selected={sel} class:new={d.status === "new"} class:bad={drag?.id === d.id && !drag.ok} transform="translate({x} {RULER})" onpointerdown={(e) => down(e, d.id)}>
+          <g class="dev" class:selected={sel} class:new={d.status === "new"} class:bad={drag?.id === d.id && !drag.ok} transform="translate({x} {RULER})" role="button" tabindex="0" aria-label={`${d.label || def.label} auswählen`} onkeydown={(e) => deviceKey(e, d.id)} onpointerdown={(e) => down(e, d.id)}>
             <rect width={d.width} height={DEV_H} rx="0.6" />
             {#if d.width >= 14}
               <text class="t1" x={d.width / 2} y="5">{cut(d.tech, d.width - 1, 2.6)}</text>
@@ -157,7 +182,11 @@
     stroke: var(--ok);
     stroke-dasharray: 1.2 0.6;
   }
-  .dev.selected rect {
+  .dev:focus-visible {
+    outline: none;
+  }
+  .dev.selected rect,
+  .dev:focus-visible rect {
     stroke: var(--accent);
     stroke-width: 0.6;
     stroke-dasharray: none;

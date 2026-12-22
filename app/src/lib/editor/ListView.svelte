@@ -67,10 +67,15 @@
     min-width: 200px;
   }
   .cell-input {
-    min-height: 30px;
+    min-height: var(--tap);
     margin: -3px 0 2px;
     padding: 0 var(--s2);
     font-size: var(--fs-sm);
+  }
+  @media (pointer: fine) {
+    .cell-input {
+      min-height: 30px;
+    }
   }
   @media print {
     .cell-input {

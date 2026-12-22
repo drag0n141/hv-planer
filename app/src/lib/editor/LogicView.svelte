@@ -67,8 +67,8 @@
 <div class="view">
   <div class="bar no-print">
     <div class="seg" role="group" aria-label="Darstellung">
-      <button class:on={mode === "groups"} onclick={() => (mode = "groups")}>Nach RCD-Gruppe</button>
-      <button class:on={mode === "tree"} onclick={() => (mode = "tree")}>Ab Quelle</button>
+      <button class:on={mode === "groups"} aria-pressed={mode === "groups"} onclick={() => (mode = "groups")}>Nach RCD-Gruppe</button>
+      <button class:on={mode === "tree"} aria-pressed={mode === "tree"} onclick={() => (mode = "tree")}>Ab Quelle</button>
     </div>
   </div>
 
@@ -278,7 +278,7 @@
     display: inline-grid;
     gap: 1px;
     max-width: 100%;
-    min-height: 36px;
+    min-height: var(--tap);
     padding: var(--s1) var(--s3);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
@@ -287,11 +287,16 @@
     text-align: left;
     cursor: pointer;
   }
+  @media (pointer: fine) {
+    .node {
+      min-height: 36px;
+    }
+  }
   .node:hover:not(:disabled) {
     background: var(--surface-2);
   }
   .node.role-rcd {
-    border-color: #c9772b;
+    border-color: var(--role-rcd);
     border-width: 2px;
   }
   .node.role-terminal {

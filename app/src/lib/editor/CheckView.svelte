@@ -67,6 +67,9 @@
   li button:hover:not(:disabled) {
     background: var(--surface-2);
   }
+  li button:disabled {
+    cursor: default;
+  }
   li .badge {
     justify-self: start;
   }

@@ -175,31 +175,31 @@
         </Button>
       {/if}
       <div class="menu-wrap">
-        <Button chrome icon="more" iconOnly label="Menü" onclick={() => (menuOpen = !menuOpen)} />
+        <Button chrome icon="more" iconOnly label="Menü" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)} />
         {#if menuOpen}
-          <button class="backdrop" aria-label="Menü schließen" onclick={() => (menuOpen = false)}></button>
-          <div class="menu" role="menu">
+          <button class="backdrop" tabindex="-1" aria-label="Menü schließen" onclick={() => (menuOpen = false)}></button>
+          <div class="menu">
             {#if edit}
-              <button role="menuitem" onclick={() => menu(() => (dialog = "board"))}>Schrankgröße …</button>
+              <button onclick={() => menu(() => (dialog = "board"))}>Schrankgröße …</button>
             {/if}
-            <button role="menuitem" onclick={() => menu(() => (dialog = "sources"))}>Externe Quellen … <span class="badge">{editor.plan.sources.length}</span></button>
+            <button onclick={() => menu(() => (dialog = "sources"))}>Externe Quellen … <span class="badge">{editor.plan.sources.length}</span></button>
             {#if edit}
-              <button role="menuitem" onclick={() => menu(() => { if (editor.commit(balancePhases(editor.plan))) feedback.toast("Abgangsschienen auf L1 / L3 / L2 rotierend verteilt."); })}>Phasen automatisch ausgleichen</button>
-              <button role="menuitem" onclick={() => menu(clearPlan)}>Plan leeren …</button>
-            {/if}
-            <hr />
-            <button role="menuitemcheckbox" aria-checked={editor.autoJump} onclick={() => menu(() => editor.setAutoJump(!editor.autoJump))}>Zur Auswahl springen <span class="tick">{editor.autoJump ? "✓" : ""}</span></button>
-            {#if edit}
-              <button role="menuitemcheckbox" aria-checked={editor.showDetail} onclick={() => menu(() => editor.setShowDetail(!editor.showDetail))}>Detailansicht Hutschiene <span class="tick">{editor.showDetail ? "✓" : ""}</span></button>
+              <button onclick={() => menu(() => { if (editor.commit(balancePhases(editor.plan))) feedback.toast("Abgangsschienen auf L1 / L3 / L2 rotierend verteilt."); })}>Phasen automatisch ausgleichen</button>
+              <button onclick={() => menu(clearPlan)}>Plan leeren …</button>
             {/if}
             <hr />
-            {#if editor.canEdit}<button role="menuitem" onclick={() => menu(() => (dialog = "history"))}>Verlauf …</button>{/if}
-            {#if editor.meta?.permission === "owner" && !editor.legacy}<button role="menuitem" onclick={() => menu(() => (dialog = "share"))}>Teilen …</button>{/if}
-            <button role="menuitem" onclick={() => menu(() => (dialog = "export"))}>Als JSON exportieren …</button>
-            <button role="menuitem" onclick={() => menu(() => setTimeout(() => print(), 50))}>{viewLabel} drucken</button>
+            <button aria-pressed={editor.autoJump} onclick={() => menu(() => editor.setAutoJump(!editor.autoJump))}>Zur Auswahl springen <span class="tick">{editor.autoJump ? "✓" : ""}</span></button>
+            {#if edit}
+              <button aria-pressed={editor.showDetail} onclick={() => menu(() => editor.setShowDetail(!editor.showDetail))}>Detailansicht Hutschiene <span class="tick">{editor.showDetail ? "✓" : ""}</span></button>
+            {/if}
             <hr />
-            <button role="menuitem" onclick={() => menu(() => (dialog = "help"))}>Hilfe / Anleitung</button>
-            <button role="menuitem" onclick={() => menu(() => (dialog = "about"))}>Über</button>
+            {#if editor.canEdit}<button onclick={() => menu(() => (dialog = "history"))}>Verlauf …</button>{/if}
+            {#if editor.meta?.permission === "owner" && !editor.legacy}<button onclick={() => menu(() => (dialog = "share"))}>Teilen …</button>{/if}
+            <button onclick={() => menu(() => (dialog = "export"))}>Als JSON exportieren …</button>
+            <button onclick={() => menu(() => setTimeout(() => print(), 50))}>{viewLabel} drucken</button>
+            <hr />
+            <button onclick={() => menu(() => (dialog = "help"))}>Hilfe / Anleitung</button>
+            <button onclick={() => menu(() => (dialog = "about"))}>Über</button>
           </div>
         {/if}
       </div>
@@ -241,7 +241,7 @@
           </div>
           <Palette onpick={() => (paletteOpen = false)} />
         </aside>
-        {#if paletteOpen}<button class="scrim no-print" aria-label="Palette schließen" onclick={() => (paletteOpen = false)}></button>{/if}
+        {#if paletteOpen}<button class="scrim no-print" tabindex="-1" aria-label="Palette schließen" onclick={() => (paletteOpen = false)}></button>{/if}
       {/if}
 
       <section class="center">
