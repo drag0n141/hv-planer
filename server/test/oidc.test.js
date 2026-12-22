@@ -4,7 +4,7 @@ import { after, before, describe, test } from "node:test";
 import Provider from "oidc-provider";
 import { createApp } from "../src/index.js";
 import { loadConfig } from "../src/config.js";
-import { SECRET, makeWebDir } from "./helpers.js";
+import { SECRET, makeAppDir } from "./helpers.js";
 
 /**
  * End-to-end test of the login flow against a real OIDC provider
@@ -96,7 +96,7 @@ async function browserLogin(jar, startUrl, account, { stopAtCallbackOf } = {}) {
 }
 
 describe("OIDC-Anmeldung gegen Test-Provider", () => {
-  let provider, providerServer, issuer, appPort, base, webDir;
+  let provider, providerServer, issuer, appPort, base;
   const apps = [];
 
   async function startApp(method, extra = {}) {
@@ -110,7 +110,7 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
       OIDC_ALLOW_HTTP: "true",
       SESSION_SECRET: SECRET,
       DB_PATH: ":memory:",
-      WEB_DIR: webDir,
+      APP_DIR: makeAppDir(),
       PORT: String(appPort),
       ...extra,
     });
@@ -129,7 +129,6 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
   }
 
   before(async () => {
-    webDir = makeWebDir();
     const providerPort = await freePort();
     appPort = await freePort();
     issuer = `http://127.0.0.1:${providerPort}`;

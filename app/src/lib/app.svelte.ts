@@ -2,13 +2,10 @@
 import { api, session, type Me } from "./api";
 import type { CatalogEntry } from "./domain/types";
 
-const BASE = "/v2";
-
 export type Route = { name: "plans" } | { name: "plan"; id: number } | { name: "admin" } | { name: "notfound" };
 
 function parse(pathname: string): Route {
-  const path = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : pathname;
-  const parts = path.split("/").filter(Boolean);
+  const parts = pathname.split("/").filter(Boolean);
   if (parts.length === 0) return { name: "plans" };
   if (parts[0] === "p" && /^\d+$/.test(parts[1] ?? "") && parts.length === 2) return { name: "plan", id: Number(parts[1]) };
   if (parts[0] === "admin" && parts.length === 1) return { name: "admin" };
@@ -52,7 +49,7 @@ class App {
 
   go(path: string) {
     if (this.guard && !this.guard()) return;
-    history.pushState(null, "", BASE + path);
+    history.pushState(null, "", path);
     this.route = parse(location.pathname);
   }
 

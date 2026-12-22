@@ -94,7 +94,7 @@ export const api = {
   me: () => req<Me>("GET", "/me"),
   logout: () => req<{ ok: true }>("POST", "/auth/logout"),
 
-  plans: () => req<PlanMeta[]>("GET", "/plans?format=all"),
+  plans: () => req<PlanMeta[]>("GET", "/plans"),
   plan: (id: number) => req<PlanMeta & { data: any }>("GET", `/plans/${id}`),
   createPlan: (name: string, data: unknown) => req<Saved>("POST", "/plans", { name, data }),
   savePlan: (id: number, name: string, data: unknown, version: number) => req<Saved>("PUT", `/plans/${id}`, { name, data, version }),

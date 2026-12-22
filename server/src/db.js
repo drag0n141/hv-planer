@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS catalog (
 );
 `;
 
-/** Plan format: 1 = previous HV-Planer (V6), 2 = new interface. */
+/** Plan format: 1 = legacy import format (V6), 2 = current schema. */
 export const planSchema = (data) => (data?.schema === 2 ? 2 : 1);
 
 /**
@@ -189,7 +189,7 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
     },
     deleteCatalogEntry: (id) => q.catalogDelete.run(id).changes > 0,
 
-    createPlan({ owner, ownerName, name, data, schema = 1 }) {
+    createPlan({ owner, ownerName, name, data, schema = 2 }) {
       const now = new Date().toISOString();
       const r = q.insert.run(owner, ownerName ?? null, name, data, schema, now, now, ownerName ?? null);
       return { id: Number(r.lastInsertRowid), version: 1, updated_at: now };
@@ -234,7 +234,7 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
      * The PREVIOUS state goes into the history, but at most every
      * historyMinIntervalMs so autosave does not flood the history.
      */
-    updatePlan({ id, name, data, schema = 1, expectedVersion, editorName }) {
+    updatePlan({ id, name, data, schema = 2, expectedVersion, editorName }) {
       return tx(() => {
         const row = q.get.get(id);
         if (!row) return { status: "missing" };

@@ -72,11 +72,10 @@ export function createApiRouter(db, config) {
     res.json(db.searchUsers(req.user.sub, req.query.q));
   });
 
-  // Without a parameter only plans in the previous format: the previous interface at "/"
-  // cannot read plans of the new one (schema 2). The new interface asks with format=all.
+  // All formats are returned by default so existing plans can be migrated in the single interface.
   r.get("/plans", (req, res) => {
     const format = req.query.format;
-    const want = format === "all" ? null : format === "v2" ? 2 : 1;
+    const want = format === "v2" ? 2 : format === "legacy" ? 1 : null;
     res.json(
       db
         .listPlans(req.user.sub)

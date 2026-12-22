@@ -7,13 +7,6 @@ import { sign } from "../src/session.js";
 
 export const SECRET = "s".repeat(48);
 
-export function makeWebDir() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hv-web-"));
-  fs.writeFileSync(path.join(dir, "index.html"), "<!doctype html><title>HV</title>");
-  fs.writeFileSync(path.join(dir, "ANLEITUNG.md"), "# Anleitung\n");
-  return dir;
-}
-
 /** Stand-in for the built new interface (app/dist). */
 export function makeAppDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hv-app-"));
@@ -24,7 +17,6 @@ export function makeAppDir() {
 }
 
 export async function startApp(extraEnv = {}, { quiet = true } = {}) {
-  const webDir = makeWebDir();
   const config = loadConfig({
     APP_URL: "http://localhost:3000",
     OIDC_ISSUER_URL: "http://idp.invalid",
@@ -32,7 +24,6 @@ export async function startApp(extraEnv = {}, { quiet = true } = {}) {
     OIDC_CLIENT_SECRET: "secret",
     SESSION_SECRET: SECRET,
     DB_PATH: ":memory:",
-    WEB_DIR: webDir,
     APP_DIR: makeAppDir(),
     HISTORY_MIN_INTERVAL_MINUTES: "0",
     ...extraEnv,

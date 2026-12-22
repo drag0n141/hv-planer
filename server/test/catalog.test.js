@@ -170,7 +170,7 @@ describe("Katalog-Abgleich beim Start", () => {
   });
 });
 
-describe("Planformate nebeneinander", () => {
+describe("Planformate und Migration", () => {
   let ctx, c;
   before(async () => {
     ctx = await startApp();
@@ -178,25 +178,25 @@ describe("Planformate nebeneinander", () => {
   });
   after(() => ctx.close());
 
-  test("die alte Oberfläche sieht nur alte Pläne, die neue alle", async () => {
+  test("API liefert standardmäßig alle Formate und filtert optional", async () => {
     const old = (await c("POST", "/api/plans", { name: "Alt", data: samplePlan() })).json;
     const neu = (await c("POST", "/api/plans", { name: "Neu", data: { schema: 2, name: "Neu", devices: [] } })).json;
 
-    const legacy = (await c("GET", "/api/plans")).json;
-    assert.deepEqual(legacy.map((p) => p.id), [old.id]);
-    const all = (await c("GET", "/api/plans?format=all")).json;
+    const all = (await c("GET", "/api/plans")).json;
     assert.deepEqual(all.map((p) => [p.name, p.schema]).sort(), [["Alt", 1], ["Neu", 2]]);
+    assert.deepEqual((await c("GET", "/api/plans?format=all")).json.map((p) => [p.name, p.schema]).sort(), [["Alt", 1], ["Neu", 2]]);
+    assert.deepEqual((await c("GET", "/api/plans?format=legacy")).json.map((p) => p.id), [old.id]);
     assert.deepEqual((await c("GET", "/api/plans?format=v2")).json.map((p) => p.id), [neu.id]);
 
     // Saving in the new format converts the plan
     const saved = await c("PUT", `/api/plans/${old.id}`, { name: "Alt", version: 1, data: { schema: 2, name: "Alt", devices: [] } });
     assert.equal(saved.status, 200);
-    assert.deepEqual((await c("GET", "/api/plans")).json, []);
+    assert.deepEqual((await c("GET", "/api/plans?format=legacy")).json, []);
     assert.equal((await c("GET", `/api/plans/${old.id}`)).json.schema, 2);
   });
 });
 
-describe("Auslieferung der neuen Oberfläche", () => {
+describe("Auslieferung der Oberfläche", () => {
   let ctx, c;
   before(async () => {
     ctx = await startApp();
@@ -204,31 +204,37 @@ describe("Auslieferung der neuen Oberfläche", () => {
   });
   after(() => ctx.close());
 
-  test("/v2 liefert die App für alle Unterpfade, Assets mit langem Cache", async () => {
-    for (const url of ["/v2", "/v2/", "/v2/p/12", "/v2/admin"]) {
+  test("/ liefert die App für alle Unterpfade, Assets mit langem Cache", async () => {
+    for (const url of ["/", "/p/12", "/admin"]) {
       const r = await c("GET", url);
       assert.equal(r.status, 200, url);
       assert.match(await r.res.text(), /HV2/);
       assert.equal(r.res.headers.get("cache-control"), "no-cache");
     }
-    const asset = await c("GET", "/v2/assets/app-abc123.js");
+    const asset = await c("GET", "/assets/app-abc123.js");
     assert.equal(asset.status, 200);
     assert.match(asset.res.headers.get("cache-control"), /immutable/);
-    assert.equal((await c("GET", "/v2/assets/fehlt.js")).status, 404);
-    // The previous interface stays reachable at "/"
-    assert.match(await (await c("GET", "/")).res.text(), /<title>HV<\/title>/);
+    assert.equal((await c("GET", "/assets/fehlt.js")).status, 404);
   });
 
-  test("ohne Sitzung führt /v2 zur Anmeldung und danach zurück", async () => {
-    const r = await client(ctx.base)("GET", "/v2/p/3");
+  test("/v2 leitet dauerhaft auf die entsprechende Root-URL um", async () => {
+    for (const [url, target] of [["/v2", "/"], ["/v2/", "/"], ["/v2/p/12?x=1", "/p/12?x=1"], ["/v2/admin", "/admin"]]) {
+      const r = await c("GET", url);
+      assert.equal(r.status, 308, url);
+      assert.equal(r.res.headers.get("location"), target, url);
+    }
+  });
+
+  test("ohne Sitzung führt /p/3 zur Anmeldung und danach zurück", async () => {
+    const r = await client(ctx.base)("GET", "/p/3");
     assert.equal(r.status, 302);
-    assert.equal(r.res.headers.get("location"), "/login?redirect=%2Fv2%2Fp%2F3");
+    assert.equal(r.res.headers.get("location"), "/login?redirect=%2Fp%2F3");
   });
 
   test("fehlt der Build, gibt es einen klaren Hinweis", async () => {
     const other = await startApp({ APP_DIR: path.join(os.tmpdir(), "hv-gibt-es-nicht") });
     try {
-      const r = await client(other.base, sessionCookie("alice"))("GET", "/v2/");
+      const r = await client(other.base, sessionCookie("alice"))("GET", "/");
       assert.equal(r.status, 503);
       assert.match(await r.res.text(), /nicht gebaut/);
     } finally {

@@ -28,8 +28,6 @@ export function loadConfig(env = process.env) {
     port: num(env.PORT, 8080),
     appUrl: String(env.APP_URL || "").replace(/\/+$/, ""),
     dbPath: env.DB_PATH || path.resolve(here, "../data/hv-planer.sqlite"),
-    webDir: env.WEB_DIR || path.resolve(here, "../../web"),
-    // Built new interface (app/dist), served below /v2
     appDir: env.APP_DIR || path.resolve(here, "../../app/dist"),
     authDisabled,
     sessionSecret: env.SESSION_SECRET || "",
