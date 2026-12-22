@@ -11,10 +11,10 @@
   --surface-2: #f6f8fa;
   --surface-3: #e7ebf0;
   --border: #d3d9e0;
-  --border-strong: #aab3bf;
+  --border-strong: #7f8a99;
   --text: #1a2029;
   --text-2: #55606e;
-  --text-3: #808a97;
+  --text-3: #6b7280;
   --chrome: #1d2733;
   --chrome-text: #eef2f6;
   --chrome-text-2: #a9b4c0;
@@ -80,10 +80,10 @@
     --surface-2: #212a35;
     --surface-3: #2a3441;
     --border: #323d4b;
-    --border-strong: #4c5a6b;
+    --border-strong: #6f7f92;
     --text: #e8edf2;
     --text-2: #a8b3c0;
-    --text-3: #7d8997;
+    --text-3: #929caa;
     --chrome: #0e1318;
     --chrome-border: #28323e;
 
@@ -232,6 +232,17 @@ textarea {
 }
 .row.wrap {
   flex-wrap: wrap;
+}
+.row-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.row-link:hover {
+  color: var(--accent);
 }
 .grow {
   flex: 1 1 0;

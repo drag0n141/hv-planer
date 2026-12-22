@@ -20,7 +20,7 @@
       <tbody>
         {#each rows as r (r.id)}
           <tr class="clickable" class:selected={selected === r.id} onclick={() => onopen(r.id)}>
-            <td class="nowrap">{r.position}</td>
+            <td class="nowrap"><button class="row-link" aria-label="Position {r.position} öffnen" onclick={(e) => { e.stopPropagation(); onopen(r.id); }}>{r.position}</button></td>
             <td>{r.device}<div class="hint">{r.tech}</div></td>
             <td class="nowrap">{r.phase}</td>
             <td class="label-cell">
@@ -38,10 +38,13 @@
 
     <ul class="cards">
       {#each rows as r (r.id)}
-        <li>
-          <button class:selected={selected === r.id} onclick={() => onopen(r.id)}>
-            <span class="head"><b class="truncate">{r.label || r.device}</b><span class="phase">{r.phase}</span></span>
-            <span class="hint truncate">{r.position} · {r.label ? `${r.device} · ` : ""}{r.tech}</span>
+        <li class:selected={selected === r.id}>
+          {#if edit}
+            <input class="input card-input" value={r.label} placeholder="z. B. Wohnzimmer Steckdosen" aria-label="Bezeichnung {r.position}" oninput={(e) => editor.patch(r.id, { label: e.currentTarget.value }, "label")} />
+          {/if}
+          <button class:with-input={edit} onclick={() => onopen(r.id)}>
+            <span class="head"><b class="truncate">{edit ? r.device : r.label || r.device}</b><span class="phase">{r.phase}</span></span>
+            <span class="hint truncate">{r.position} · {#if edit}{r.tech}{:else}{r.label ? `${r.device} · ` : ""}{r.tech}{/if}</span>
             {#if r.from}<span class="line truncate">← {r.from}</span>{/if}
             {#if r.to}<span class="line truncate">→ {r.to}</span>{/if}
           </button>
@@ -81,6 +84,10 @@
     padding: 0;
     list-style: none;
   }
+  .card-input {
+    width: calc(100% - 2 * var(--s4));
+    margin: var(--s3) var(--s4) 0;
+  }
   .cards button {
     display: grid;
     gap: 2px;
@@ -92,7 +99,10 @@
     text-align: left;
     cursor: pointer;
   }
-  .cards button.selected {
+  .cards button.with-input {
+    padding-top: var(--s2);
+  }
+  .cards li.selected {
     background: var(--accent-soft);
   }
   .head {

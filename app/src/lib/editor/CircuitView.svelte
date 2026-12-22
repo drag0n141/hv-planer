@@ -234,7 +234,7 @@
           <tbody>
             {#each list as c (c.deviceId)}
               <tr class="clickable" onclick={() => onopen(c.deviceId)}>
-                <td class="num">{c.nr}</td>
+                <td class="num"><button class="row-link" aria-label="Stromkreis {c.nr} öffnen" onclick={(e) => { e.stopPropagation(); onopen(c.deviceId); }}>{c.nr}</button></td>
                 <td><b>{c.label}</b>{#if c.group}<div class="hint">RCD {c.group}</div>{/if}</td>
                 <td><span class="row">{#each c.lines as l}<span class="cond c-{l}">{l}</span>{:else}–{/each}</span></td>
                 <td>{c.steps.slice(0, -1).map((s) => s.label).join(" → ") || "–"}</td>
