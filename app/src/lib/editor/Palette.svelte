@@ -26,8 +26,8 @@
   <div class="top">
     <input class="input" type="search" placeholder="Gerät suchen" aria-label="Gerät suchen" bind:value={q} />
     <div class="seg" role="group" aria-label="Einfügen als">
-      <button class:on={editor.plan.insertStatus === "existing"} onclick={() => editor.setInsertStatus("existing")}>Bestand</button>
-      <button class:on={editor.plan.insertStatus === "new"} onclick={() => editor.setInsertStatus("new")}>Neu</button>
+      <button class:on={editor.plan.insertStatus === "existing"} aria-pressed={editor.plan.insertStatus === "existing"} onclick={() => editor.setInsertStatus("existing")}>Bestand</button>
+      <button class:on={editor.plan.insertStatus === "new"} aria-pressed={editor.plan.insertStatus === "new"} onclick={() => editor.setInsertStatus("new")}>Neu</button>
     </div>
   </div>
   <div class="list">
@@ -35,7 +35,7 @@
       <details open={q !== "" || g === groups[0] || g.items.some((e) => e.id === editor.placing?.id)}>
         <summary>{g.category}<span class="count">{g.items.length}</span></summary>
         {#each g.items as e (e.id)}
-          <button class="item" class:on={editor.placing?.id === e.id} onclick={() => pick(e)}>
+          <button class="item" class:on={editor.placing?.id === e.id} aria-pressed={editor.placing?.id === e.id} onclick={() => pick(e)}>
             <span class="name truncate">{e.label}</span>
             <span class="meta truncate">{e.tech}</span>
             <span class="width">{widthText(defWidthMM(e), e)}</span>

@@ -685,26 +685,28 @@
     fill: var(--text-3);
   }
   .role-rcd .role {
-    fill: #c9772b;
+    fill: var(--role-rcd);
   }
   .role-protection .role {
-    fill: #56708f;
+    fill: var(--role-protection);
   }
   .role-switch .role {
-    fill: #b3261e;
+    fill: var(--role-switch);
   }
   .role-distribution .role {
-    fill: #7a5aa6;
+    fill: var(--role-distribution);
   }
   .role-terminal .role {
-    fill: #9aa3ad;
+    fill: var(--role-terminal);
   }
-  .role-meter .role,
+  .role-meter .role {
+    fill: var(--role-meter);
+  }
   .role-control .role {
-    fill: #2a8c82;
+    fill: var(--role-control);
   }
   .role-spd .role {
-    fill: #c2a100;
+    fill: var(--role-spd);
   }
   .pole {
     stroke: var(--device);

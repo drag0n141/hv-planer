@@ -310,11 +310,11 @@
     stroke-width: 0.45;
   }
   .box.role-rcd > rect {
-    stroke: #c9772b;
+    stroke: var(--role-rcd);
     stroke-width: 0.9;
   }
   .box.role-spd > rect {
-    stroke: #c2a100;
+    stroke: var(--role-spd);
     stroke-width: 0.9;
   }
   .box.new > rect {

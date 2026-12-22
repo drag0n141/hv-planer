@@ -444,9 +444,12 @@
   }
   .target {
     padding-left: var(--s2);
-    min-height: 32px;
+    min-height: var(--tap);
   }
   .linkish {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
     padding: 0;
     border: 0;
     background: none;
@@ -455,11 +458,17 @@
     cursor: pointer;
   }
   .linkish.block {
-    display: block;
+    display: flex;
     padding: 3px 0;
   }
   .linkish:hover {
     text-decoration: underline;
+  }
+  @media (pointer: fine) {
+    .target,
+    .linkish {
+      min-height: 32px;
+    }
   }
   .notice {
     display: grid;

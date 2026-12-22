@@ -38,11 +38,19 @@
   /* Conductor colours per DIN VDE 0100-510 */
   --l1: #8a5a2b;
   --l2: #1c1c1c;
-  --l3: #8b929b;
+  --l3: #858c95;
   --n: #2f7fd6;
   --pe: #5a9a1f;
   --pe-2: #e6c700;
-  --unknown: #c4cad2;
+  --unknown: #7f8a99;
+  --role-rcd: #c9772b;
+  --role-protection: #56708f;
+  --role-switch: #b3261e;
+  --role-distribution: #7a5aa6;
+  --role-terminal: #7a8491;
+  --role-meter: #2a8c82;
+  --role-control: #2a8c82;
+  --role-spd: #8a7400;
 
   /* Schrank */
   --board-bg: #dfe4ea;
@@ -105,7 +113,12 @@
     --l1: #b57a3f;
     --l2: #e8edf2;
     --l3: #a2a9b3;
-    --unknown: #4a5563;
+    --unknown: #7d8997;
+    --role-protection: #7290b5;
+    --role-switch: #ff7b72;
+    --role-distribution: #a98bd0;
+    --role-terminal: #9aa3ad;
+    --role-spd: #c2a100;
 
     --board-bg: #0f141a;
     --field-bg: #1a2029;
@@ -424,8 +437,13 @@ textarea {
     --device-text: #000;
     --l1: #8a5a2b;
     --l2: #1c1c1c;
-    --l3: #8b929b;
-    --unknown: #ccc;
+    --l3: #858c95;
+    --unknown: #7f8a99;
+    --role-protection: #56708f;
+    --role-switch: #b3261e;
+    --role-distribution: #7a5aa6;
+    --role-terminal: #7a8491;
+    --role-spd: #8a7400;
   }
   html,
   body,
