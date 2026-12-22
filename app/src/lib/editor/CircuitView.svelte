@@ -105,6 +105,13 @@
     return s.length > max ? s.slice(0, max - 1) + "…" : s;
   };
   const endNames = (c: SheetColumn) => c.ends.filter((e): e is PathNode => !!e);
+
+  function openOnKey(e: KeyboardEvent, id: string) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    e.stopPropagation();
+    onopen(id);
+  }
 </script>
 
 {#snippet symbol(kind: SymbolKind)}
@@ -136,8 +143,7 @@
 {/snippet}
 
 {#snippet box(n: PathNode, x: number, y: number, w: number, extra: string)}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <g class="box role-{n.role}" class:new={n.status === "new"} class:selected={editor.selectedDevice?.id === n.id} transform="translate({x} {y})" onclick={() => onopen(n.id)}>
+  <g class="box role-{n.role}" class:new={n.status === "new"} class:selected={editor.selectedDevice?.id === n.id} transform="translate({x} {y})" role="button" tabindex="0" aria-label={`${n.label} öffnen`} onkeydown={(e) => openOnKey(e, n.id)} onclick={() => onopen(n.id)}>
     <title>{n.label} · {n.sub}</title>
     <rect width={w} height={BOX_H} rx="1.5" />
     <g transform="translate(1.5 3)">{@render symbol(n.symbol)}</g>
@@ -159,7 +165,7 @@
         <span class="hint">{l.sheet.subtitle}{l.sheet.upstream.length ? ` · Eingang von: ${l.sheet.upstream.join(" · ")}` : ""}</span>
       </header>
       <div class="scroll">
-        <svg viewBox="0 0 {l.width} {l.height}" style:width="{l.width * SCALE}px" role="img" aria-label="Stromlaufplan {l.sheet.title}">
+        <svg viewBox="0 0 {l.width} {l.height}" style:width="{l.width * SCALE}px" role="group" aria-label="Stromlaufplan {l.sheet.title}">
           {#each BUS as b}
             <line class="bus" x1={X0} x2={l.width - 3} y1={busY(b)} y2={busY(b)} stroke={COLOR[b]} stroke-dasharray={b === "PE" ? "4 2" : undefined} />
             <text class="bus-label" x="1" y={busY(b) + 1.6}>{b}</text>
@@ -212,8 +218,7 @@
                 <text class="cell-text" x={cell.x + cell.w / 2} y={l.endY + 6.2}>{cell.label}</text>
               {/each}
               {#each endNames(p.c) as e, i (e.id)}
-                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                <text class="end-name" class:selected={editor.selectedDevice?.id === e.id} x={p.x} y={l.endY + 14.5 + i * 5} onclick={() => onopen(e.id)}>{cut(`${e.label}${e.sub ? ` · ${e.sub}` : ""}`, p.boxW + 16, 3.4)}</text>
+                <text class="end-name" class:selected={editor.selectedDevice?.id === e.id} x={p.x} y={l.endY + 14.5 + i * 5} role="button" tabindex="0" aria-label={`${e.label} öffnen`} onkeydown={(event) => openOnKey(event, e.id)} onclick={() => onopen(e.id)}>{cut(`${e.label}${e.sub ? ` · ${e.sub}` : ""}`, p.boxW + 16, 3.4)}</text>
               {:else}
                 <text class="end-name none" x={p.x} y={l.endY + 14.5}>Abgang</text>
               {/each}
@@ -322,10 +327,14 @@
     stroke-dasharray: 2 1;
   }
   .box:hover > rect,
-  .box.selected > rect {
+  .box.selected > rect,
+  .box:focus-visible > rect {
     stroke: var(--accent);
     stroke-width: 0.9;
     stroke-dasharray: none;
+  }
+  .box:focus-visible {
+    outline: none;
   }
   .sym {
     fill: none;
@@ -386,8 +395,13 @@
     pointer-events: none;
   }
   .end-name.selected,
-  .end-name:hover {
+  .end-name:hover,
+  .end-name:focus-visible {
     fill: var(--accent);
+  }
+  .end-name:focus-visible {
+    outline: none;
+    text-decoration: underline;
   }
   .table-scroll {
     overflow-x: auto;

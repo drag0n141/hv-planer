@@ -43,6 +43,7 @@
         <dt>← →</dt><dd>Gerät verschieben</dd>
         <dt>Strg+S</dt><dd>Sofort speichern (sonst automatisch)</dd>
         <dt>Esc</dt><dd>Platzieren beenden, Auswahl aufheben</dd>
+        <dt>Enter / Leertaste</dt><dd>Gerät, Reihe oder Schaltzeichen aktivieren</dd>
         <dt>Strg+Mausrad</dt><dd>Zoomen; Mausrad allein verschiebt die Ansicht</dd>
       </dl>
     </section>

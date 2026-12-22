@@ -383,6 +383,51 @@
     }
   }
 
+  function activate(e: KeyboardEvent, action: () => void) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    e.stopPropagation();
+    action();
+  }
+
+  function onpointerleave() {
+    if (!gesture) ghost = null;
+  }
+
+  function gestures(node: SVGSVGElement) {
+    node.addEventListener("pointerdown", onpointerdown);
+    node.addEventListener("pointermove", onpointermove);
+    node.addEventListener("pointerup", onpointerup);
+    node.addEventListener("pointercancel", onpointercancel);
+    node.addEventListener("pointerleave", onpointerleave);
+    node.addEventListener("wheel", onwheel, { passive: false });
+    return {
+      destroy() {
+        node.removeEventListener("pointerdown", onpointerdown);
+        node.removeEventListener("pointermove", onpointermove);
+        node.removeEventListener("pointerup", onpointerup);
+        node.removeEventListener("pointercancel", onpointercancel);
+        node.removeEventListener("pointerleave", onpointerleave);
+        node.removeEventListener("wheel", onwheel);
+      },
+    };
+  }
+
+  function railKey(e: KeyboardEvent, field: number, row: number) {
+    activate(e, () => {
+      if (editor.placing && editor.editing) editor.place(field, row, 0, { select: !sheetCovers() });
+      else editor.select({ kind: "rail", field, row });
+    });
+  }
+
+  function deviceKey(e: KeyboardEvent, id: string) {
+    activate(e, () => editor.selectDevice(id, { focus: true }));
+  }
+
+  function actionKey(e: KeyboardEvent, action: RowAction) {
+    activate(e, () => runAction(action));
+  }
+
   // ---------- Rendering ----------
   const COLOR: Record<Conductor, string> = { L1: "var(--l1)", L2: "var(--l2)", L3: "var(--l3)", N: "var(--n)", PE: "var(--pe)" };
 
@@ -464,22 +509,7 @@
 </script>
 
 <div class="board" bind:this={host}>
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <svg
-    bind:this={svg}
-    {viewBox}
-    role="application"
-    aria-label="Schrankansicht"
-    style:cursor
-    {onpointerdown}
-    {onpointermove}
-    {onpointerup}
-    {onpointercancel}
-    onpointerleave={() => {
-      if (!gesture) ghost = null;
-    }}
-    {onwheel}
-  >
+  <svg bind:this={svg} {viewBox} role="group" aria-label="Schrankansicht" style:cursor use:gestures>
     {#each { length: plan.board.fields } as _, f}
       <rect class="field" x={fieldX(f)} y="0" width={fieldW} height={totalH} rx="3" />
       <text class="field-title" x={fieldX(f) + PAD} y="9.5">Feld {f + 1}</text>
@@ -488,31 +518,42 @@
 
     {#each rails as rail (`${rail.f}:${rail.r}`)}
       <g data-rail data-field={rail.f} data-row={rail.r} class="rail" class:selected={rail.selected}>
-        <rect class="rail-hit" x={fieldX(rail.f) + 1} y={rail.y - ROW_TOP + 1} width={fieldW - 2} height={ROW_H - 2} rx="2" />
+        <rect
+          class="rail-hit"
+          x={fieldX(rail.f) + 1}
+          y={rail.y - ROW_TOP + 1}
+          width={fieldW - 2}
+          height={ROW_H - 2}
+          rx="2"
+          role="button"
+          tabindex="0"
+          aria-label={`Feld ${rail.f + 1}, Reihe ${rail.r + 1} ${editor.placing && edit ? "belegen" : "auswählen"}`}
+          onkeydown={(e) => railKey(e, rail.f, rail.r)}
+        />
         <text class="row-title" x={rail.x} y={rail.y - 8}>Reihe {rail.r + 1}</text>
         {#if !edit || railW >= 190}<text class="row-usage" x={rail.x + railW} y={rail.y - 8}>{rail.usage}</text>{/if}
         {#if edit}
-          <g class="chip no-print" data-action="busbar" transform="translate({rail.x + 32} {rail.y - 16})">
+          <g class="chip no-print" data-action="busbar" transform="translate({rail.x + 32} {rail.y - 16})" role="button" tabindex="0" aria-label="Stromschiene umschalten" onkeydown={(e) => actionKey(e, { name: "busbar", field: rail.f, row: rail.r })}>
             <title>Stromschiene umschalten: keine → 1-phasig → 3-phasig</title>
             <rect width="56" height="12" rx="2" />
             <text x="28" y="8.3">Schiene: {BUSBAR_TEXT[rail.cfg.busbar]}</text>
           </g>
           {#if rail.cfg.busbar !== "none"}
-            <g class="chip no-print" data-action="start" transform="translate({rail.x + 91} {rail.y - 16})">
+            <g class="chip no-print" data-action="start" transform="translate({rail.x + 91} {rail.y - 16})" role="button" tabindex="0" aria-label={(rail.cfg.busbar === "1P" ? "Phase" : "Startphase") + " der Schiene wechseln"} onkeydown={(e) => actionKey(e, { name: "start", field: rail.f, row: rail.r })}>
               <title>{rail.cfg.busbar === "1P" ? "Phase" : "Startphase"} der Schiene wechseln</title>
               <rect width="16" height="12" rx="2" />
               <text x="8" y="8.3">{rail.cfg.start}</text>
             </g>
           {/if}
           {#if rail.r > 0}
-            <g class="chip no-print" data-action="up" transform="translate({rail.x + 110} {rail.y - 16})">
+            <g class="chip no-print" data-action="up" transform="translate({rail.x + 110} {rail.y - 16})" role="button" tabindex="0" aria-label="Reihe nach oben" onkeydown={(e) => actionKey(e, { name: "up", field: rail.f, row: rail.r })}>
               <title>Reihe nach oben</title>
               <rect width="12" height="12" rx="2" />
               <text x="6" y="8.6">↑</text>
             </g>
           {/if}
           {#if rail.r < plan.board.rows - 1}
-            <g class="chip no-print" data-action="down" transform="translate({rail.x + 125} {rail.y - 16})">
+            <g class="chip no-print" data-action="down" transform="translate({rail.x + 125} {rail.y - 16})" role="button" tabindex="0" aria-label="Reihe nach unten" onkeydown={(e) => actionKey(e, { name: "down", field: rail.f, row: rail.r })}>
               <title>Reihe nach unten</title>
               <rect width="12" height="12" rx="2" />
               <text x="6" y="8.6">↓</text>
@@ -543,6 +584,10 @@
         class:new={s.d.status === "new"}
         class:dim={(editor.matches != null && !editor.matches.has(s.d.id)) || draggingId === s.d.id}
         transform="translate({s.x} {s.y})"
+        role="button"
+        tabindex="0"
+        aria-label={`${s.name || s.kind} öffnen`}
+        onkeydown={(e) => deviceKey(e, s.d.id)}
       >
         <title>{s.tip}</title>
         <rect class="body" width={s.d.width} height={DEV_H} rx="1.2" />
@@ -616,10 +661,14 @@
   .rail-hit {
     fill: transparent;
   }
-  .rail.selected .rail-hit {
+  .rail.selected .rail-hit,
+  .rail-hit:focus-visible {
     fill: var(--accent-soft);
     stroke: var(--accent);
     stroke-width: 0.5;
+  }
+  .rail-hit:focus-visible {
+    outline: none;
   }
   .field-meta {
     font-size: 4.6px;
@@ -650,9 +699,13 @@
     stroke: var(--border-strong);
     stroke-width: 0.35;
   }
-  .chip:hover rect {
+  .chip:hover rect,
+  .chip:focus-visible rect {
     fill: var(--accent-soft);
     stroke: var(--accent);
+  }
+  .chip:focus-visible {
+    outline: none;
   }
   .chip text {
     font-size: 5.6px;
@@ -733,10 +786,14 @@
     stroke-width: 0.9;
     stroke-dasharray: 1.5 1;
   }
-  .selected .body {
+  .selected .body,
+  .device:focus-visible .body {
     stroke: var(--accent);
     stroke-width: 1.3;
     stroke-dasharray: none;
+  }
+  .device:focus-visible {
+    outline: none;
   }
   .dim {
     opacity: 0.22;
