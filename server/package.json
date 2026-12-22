@@ -16,7 +16,6 @@
     "openid-client": "^6.8.9"
   },
   "devDependencies": {
-    "jsdom": "^31.0.1",
     "oidc-provider": "^9.14.0"
   }
 }

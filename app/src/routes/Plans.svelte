@@ -115,7 +115,7 @@
       </ul>
     {/if}
 
-    <p class="hint foot">Pläne im Altformat lassen sich hier ansehen und als Kopie übernehmen. Die <a href="/">bisherige Oberfläche</a> bleibt für sie erreichbar.</p>
+    <p class="hint foot">Pläne im Altformat lassen sich hier ansehen und als Kopie übernehmen.</p>
   </main>
 </div>
 

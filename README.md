@@ -6,16 +6,9 @@ Server edition of **HV-Planer** (browser-based fuse box / distribution board doc
 - **SQLite storage** (Node's built-in `node:sqlite`, no native dependencies)
 - plan list, **autosave**, **version history** with restore, and conflict detection
 
-There are two interfaces, served side by side:
-
-- **`/v2` – the new interface** (`app/`): written from scratch with Svelte and TypeScript. Responsive on desktop,
-  tablet and phone, device catalog maintained in an admin UI, one consistent design. See [New interface](#new-interface-v2).
-- **`/` – the previous interface** (`web/`): HV-Planer V6.66 by its upstream author. `web/` is generated from the
-  unmodified upstream files by `tools/patch_frontend.py`; nothing in the upstream code is edited by hand.
-
-> **License:** the upstream planner is only published as "free to use". Do not redistribute the patched
-> planner without asking the upstream author. The server code (`server/`, `tools/`) and the new interface (`app/`)
-> are separate from that and contain no upstream code.
+The application is served at `/` by `app/`, written with Svelte and TypeScript. It is responsive on desktop,
+tablet and phone and includes a device catalog maintained in an admin UI. Old `/v2` URLs permanently redirect
+to the corresponding root URLs.
 
 ## Quick start (local, no OIDC)
 
@@ -25,7 +18,7 @@ cd ../server && npm ci
 APP_URL=http://localhost:8080 AUTH_DISABLED=true npm start
 ```
 
-Then open <http://localhost:8080/v2/>. `AUTH_DISABLED=true` is for development only – there is no login at all
+Then open <http://localhost:8080/>. `AUTH_DISABLED=true` is for development only – there is no login at all
 in that mode, and everyone is a catalog admin.
 
 For frontend work run `npm run dev` in `app/` next to the server; Vite proxies `/api` to port 8080.
@@ -70,9 +63,9 @@ For frontend work run `npm run dev` in `app/` next to the server; Vite proxies `
 
 Who may sign in is controlled by the identity provider (e.g. by assigning the application to users or groups there); the app accepts every user the provider authenticates.
 
-## New interface (`/v2`)
+## Interface
 
-The new interface covers the functions of the previous planner and adds a device catalog, a view mode and a layout
+The interface covers the functions of the previous planner and adds a device catalog, a view mode and a layout
 that works on phones.
 
 - **Views:** cabinet (SVG, pan and zoom, pinch on touch) with a rail detail view and TE ruler, device list (labels
@@ -96,7 +89,7 @@ that works on phones.
   If the session expires, the editor stays open with a notice; after signing in again (e.g. in another tab) pending
   changes are saved.
 - **Device catalog:** the built-in devices live in `server/src/catalog-builtin.js` and are synced into the database
-  on start. Catalog admins add their own devices at `/v2/admin` (width in TE or mm, inputs, outputs, which input an
+  on start. Catalog admins add their own devices at `/admin` (width in TE or mm, inputs, outputs, which input an
   output passes on, busbar behaviour, rotated phases, circuit symbol, placeholder), hide built-in ones or copy them
   as a template. Built-in devices cannot be edited, so application updates never overwrite local changes.
 - **Catalog admins** are the members of `OIDC_ADMIN_GROUP`. The provider has to send the groups claim; many need an
@@ -106,15 +99,15 @@ that works on phones.
   existing plans; the device properties offer an update when the catalog entry has changed.
 - **Per browser** (not stored in the plan): zoom and viewport per plan, "Zur Auswahl springen", rail detail view.
 
-Not carried over from the previous planner: the Shelly 2PM operating modes and opening the planner via `file://`.
+The app requires the Node server for authentication, persistence and catalog synchronization; it is not a standalone
+`file://` application. JSON import and export remain available for portable plan files.
 
 ### Plans from the previous interface
 
-The two interfaces store different formats in the same table. `GET /api/plans` returns only plans in the previous
-format unless `?format=all` (or `v2`) is given, so the previous interface never opens a plan it cannot read.
-The new interface lists everything, shows old plans read-only and offers **"Als Kopie übernehmen"**, which converts
-the plan into a new one and leaves the original untouched. JSON files exported from the previous interface can be
-imported the same way. Device types that the new catalog does not know are kept as placeholders without terminals.
+`GET /api/plans` returns all plan formats by default. `?format=legacy` and `?format=v2` optionally filter by format.
+The app lists everything, shows old plans read-only and offers **"Als Kopie übernehmen"**, which converts the plan
+into a new one and leaves the original untouched. JSON files exported from the previous interface can be imported
+the same way. Device types that the new catalog does not know are kept as placeholders without terminals.
 
 ## Login flow
 
@@ -129,22 +122,6 @@ imported the same way. Device types that the new catalog does not know are kept 
 The provider must return the `sub` and `email` claims. State is held in memory, so run a single instance;
 a restart only aborts logins that are in progress.
 
-## Behavior (previous interface)
-
-- The plan name is the "Projektname" field. The first save creates the plan; afterwards autosave runs ~3 s after
-  a change. Ctrl+S saves immediately.
-- Sharing: the owner of a plan clicks "Teilen" in the plan list, searches the users who have signed in at least once and
-  adds them as **Betrachter** (viewer, read-only) or **Bearbeiter** (editor, can save and restore versions). Only the owner
-  can delete the plan or manage shares; recipients can remove themselves with "Verlassen". Plans that are not shared with
-  you stay invisible. Users appear in the picker after their first login.
-- Two tabs or users: optimistic locking. On conflict, "Save" asks whether to overwrite.
-- "Verlauf" (history) in the plan list restores older versions (saved as a new version).
-- Rows can be moved up and down within a field with the ↑/↓ buttons on each row (devices, busbar mode and start phase
-  move along; undo with Ctrl+Z). Up to 8 fields can be selected, and "Zur Auswahl springen" is off by default.
-- "Plan speichern/laden" becomes "Export/Import JSON" and keeps working with files.
-- Opened via `file://` or without the server, the planner behaves like the original.
-- Logging out ends this app's session only, not the session at the identity provider.
-
 ## Security
 
 Signed HttpOnly / SameSite=Lax cookies, CSRF protection through a required `X-HV-Client` header on state-changing
@@ -156,18 +133,9 @@ Run behind TLS (an `https://` `APP_URL` enables `Secure` cookies). Run exactly *
 Do not simply copy a live SQLite file: use `sqlite3 /data/hv-planer.sqlite ".backup /backup/hv.sqlite"`,
 Litestream, or volume snapshots.
 
-## Updating to a new upstream version
-
-```bash
-python3 tools/patch_frontend.py <new-upstream-dir> web
-cd server && npm test
-```
-
-If an anchor no longer matches, the script aborts with `PATCH-FEHLER` instead of producing a wrong build.
-
 ## Tests
 
 - `cd server && npm test` – API, catalog and admin role, end-to-end OIDC login (against `oidc-provider`) and
-  integration of the previous frontend (jsdom).
+  delivery of the app and its assets.
 - `cd app && npm test` – plan model, phase and busbar resolution, reports and the import of old plans (Vitest);
   `npm run check` type-checks the Svelte code.

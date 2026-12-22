@@ -17,7 +17,7 @@
 {#if app.expired}
   <div class="expired no-print" role="alert">
     <span>Sitzung abgelaufen. Deine Änderungen bleiben hier erhalten.</span>
-    <a href="/login?redirect=%2Fv2%2F" target="_blank" rel="noopener">Neu anmelden</a>
+    <a href="/login?redirect=%2F" target="_blank" rel="noopener">Neu anmelden</a>
     <Button label="Weiter" onclick={() => app.checkSession()} />
   </div>
 {/if}

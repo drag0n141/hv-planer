@@ -42,11 +42,12 @@ export function createApp(config, log = console) {
   app.use(requireAuth);
   app.use("/api", createApiRouter(db, config));
 
-  // New interface (single-page app) below /v2. Files with a hash in the name may be
-  // cached forever; all other paths return the start page.
   const appIndex = path.join(config.appDir, "index.html");
+  app.get(/^\/v2(\/.*)?$/, (req, res) => {
+    const target = req.path.slice(3) || "/";
+    res.redirect(308, target + req.url.slice(req.path.length));
+  });
   app.use(
-    "/v2",
     express.static(config.appDir, {
       index: false,
       redirect: false,
@@ -55,23 +56,13 @@ export function createApp(config, log = console) {
       },
     })
   );
-  app.get(/^\/v2(\/.*)?$/, (req, res) => {
-    if (req.path.startsWith("/v2/assets/")) return res.status(404).type("text/plain").send("Not found");
+  app.get(/^(?!\/api(?:\/|$)).*/, (req, res) => {
+    if (req.path.startsWith("/assets/")) return res.status(404).type("text/plain").send("Not found");
     if (!fs.existsSync(appIndex)) {
       return res.status(503).type("text/plain").send("Die neue Oberfläche ist nicht gebaut (cd app && npm run build).");
     }
     res.set("Cache-Control", "no-cache").sendFile(appIndex);
   });
-  app.use(
-    express.static(config.webDir, {
-      index: "index.html",
-      setHeaders(res, file) {
-        res.set("Cache-Control", "no-cache");
-        // Show the manual and changelog in the browser instead of downloading them
-        if (file.endsWith(".md")) res.type("text/plain; charset=utf-8");
-      },
-    })
-  );
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, _next) => {
@@ -95,7 +86,7 @@ export function start(env = process.env) {
   }
 
   const server = app.listen(config.port, () => {
-    console.log(`HV-Planer-Server läuft auf Port ${config.port} (Web: ${path.resolve(config.webDir)}, DB: ${config.dbPath})`);
+    console.log(`HV-Planer-Server läuft auf Port ${config.port} (App: ${path.resolve(config.appDir)}, DB: ${config.dbPath})`);
   });
   const shutdown = () => {
     server.close(() => {

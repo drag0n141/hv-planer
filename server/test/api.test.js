@@ -100,11 +100,14 @@ describe("API", () => {
     assert.equal(res.status, 403);
   });
 
-  test("statische Dateien nur mit Anmeldung, .md als Text", async () => {
+  test("statische Dateien nur mit Anmeldung", async () => {
     const ok = await alice("GET", "/");
     assert.equal(ok.status, 200);
-    const md = await alice("GET", "/ANLEITUNG.md");
-    assert.match(md.res.headers.get("content-type"), /text\/plain/);
+    assert.match(await ok.res.text(), /HV2/);
+    assert.equal((await alice("GET", "/assets/fehlt.js")).status, 404);
+    const protectedAsset = await anon("GET", "/assets/app-abc123.js");
+    assert.equal(protectedAsset.status, 302);
+    assert.equal(protectedAsset.res.headers.get("location"), "/login?redirect=%2Fassets%2Fapp-abc123.js");
   });
 
   test("anlegen, lesen, ändern, Konflikt, Verlauf, löschen", async () => {
