@@ -57,11 +57,11 @@
     padding: var(--s2) var(--s4);
     padding-top: max(var(--s2), env(safe-area-inset-top));
     background: var(--danger);
-    color: #fff;
+    color: var(--on-status);
     box-shadow: var(--shadow);
   }
   .expired a {
-    color: #fff;
+    color: var(--on-status);
     font-weight: 650;
   }
 </style>

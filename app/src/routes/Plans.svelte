@@ -70,7 +70,7 @@
 
 <div class="page">
   <header class="top">
-    <h1 class="grow">HV-Planer</h1>
+    <h1 class="grow truncate">HV-Planer</h1>
     <span class="user truncate">{app.me?.name}</span>
     {#if app.me?.admin}<Button chrome icon="grid" label="Gerätekatalog" onclick={() => app.go("/admin")} />{/if}
     <Button chrome icon="logout" iconOnly label="Abmelden" onclick={logout} />
