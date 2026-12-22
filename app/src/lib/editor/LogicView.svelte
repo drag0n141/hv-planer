@@ -145,13 +145,21 @@
     overflow: hidden;
   }
   .seg button {
-    min-height: 32px;
+    min-height: var(--tap);
     padding: 0 var(--s3);
     border: 0;
     background: var(--surface);
     font-size: var(--fs-sm);
     font-weight: 550;
     cursor: pointer;
+  }
+  @media (pointer: fine) {
+    .seg button {
+      min-height: 34px;
+    }
+  }
+  .seg button:hover:not(.on) {
+    background: var(--surface-2);
   }
   .seg button.on {
     background: var(--accent);

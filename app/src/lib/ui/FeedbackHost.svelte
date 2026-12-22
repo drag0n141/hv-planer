@@ -43,10 +43,10 @@
   }
   .toast.error {
     background: var(--danger);
-    color: #fff;
+    color: var(--on-status);
   }
   .toast.ok {
     background: var(--ok);
-    color: #fff;
+    color: var(--on-status);
   }
 </style>

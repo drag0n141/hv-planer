@@ -309,16 +309,16 @@
   .top {
     display: flex;
     align-items: center;
-    gap: var(--s1);
-    padding: var(--s1) var(--s2);
-    padding-top: max(var(--s1), env(safe-area-inset-top));
+    gap: var(--s2);
+    padding: var(--s2);
+    padding-top: max(var(--s2), env(safe-area-inset-top));
     background: var(--chrome);
     color: var(--chrome-text);
   }
   .name {
     flex: 1 1 0;
     min-width: 60px;
-    height: 34px;
+    height: var(--tap);
     padding: 0 var(--s2);
     border: 1px solid transparent;
     border-radius: var(--radius);
@@ -327,6 +327,11 @@
     font-size: var(--fs-lg);
     font-weight: 650;
     text-overflow: ellipsis;
+  }
+  @media (pointer: fine) {
+    .name {
+      height: 34px;
+    }
   }
   .name:hover:not(:disabled),
   .name:focus {
@@ -596,9 +601,6 @@
     }
     .name {
       max-width: 420px;
-    }
-    .top {
-      gap: var(--s2);
     }
     .save {
       margin-right: auto;
