@@ -61,22 +61,14 @@
       feedback.error(e);
     }
   }
-
-  async function logout() {
-    await api.logout().catch(() => {});
-    location.assign("/login?loggedout=1");
-  }
 </script>
 
 <div class="page">
   <header class="top">
     <h1 class="grow truncate">HV-Planer</h1>
     <span class="user truncate">{app.me?.name}</span>
-    {#if app.me?.admin}
-      <Button chrome icon="users" label="Benutzer" onclick={() => app.go("/admin/users")} />
-      <Button chrome icon="grid" label="Gerätekatalog" onclick={() => app.go("/admin")} />
-    {/if}
-    <Button chrome icon="logout" iconOnly label="Abmelden" onclick={logout} />
+    {#each app.areas as a (a.name)}<Button chrome icon={a.icon} label={a.label} onclick={() => app.openArea(a)} />{/each}
+    <Button chrome icon="logout" iconOnly label="Abmelden" onclick={() => app.logout()} />
   </header>
 
   <main>
@@ -192,12 +184,6 @@
     text-align: center;
   }
   @media (max-width: 560px) {
-    .top h1 {
-      font-size: var(--fs-lg);
-    }
-    .user {
-      display: none;
-    }
     .top :global(.btn:not(.icon-only)) {
       padding: 0 var(--s2);
     }
