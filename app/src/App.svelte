@@ -29,17 +29,23 @@
   </div>
 {:else if !ready}
   <p class="empty">Lade …</p>
-{:else if app.route.name === "plans"}
-  <Plans />
-{:else if app.route.name === "plan"}
-  {#key app.route.id}<Editor id={app.route.id} />{/key}
-{:else if app.route.name === "admin"}
-  <Admin />
 {:else}
-  <div class="empty stack">
-    <p>Diese Seite gibt es nicht.</p>
-    <div><Button label="Zur Planliste" onclick={() => app.go("/")} /></div>
-  </div>
+  {#if app.planId != null}
+    <!-- Stays mounted under an area so that view, selection and undo history survive. -->
+    <div hidden={app.route.name !== "plan"}>
+      {#key app.planId}<Editor id={app.planId} />{/key}
+    </div>
+  {/if}
+  {#if app.route.name === "plans"}
+    <Plans />
+  {:else if app.route.name === "admin"}
+    <Admin />
+  {:else if app.route.name === "notfound"}
+    <div class="empty stack">
+      <p>Diese Seite gibt es nicht.</p>
+      <div><Button label="Zur Planliste" onclick={() => app.go("/")} /></div>
+    </div>
+  {/if}
 {/if}
 
 <FeedbackHost />
