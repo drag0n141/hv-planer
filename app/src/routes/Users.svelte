@@ -38,6 +38,9 @@
   const selected = $derived(users?.find((u) => u.sub === openSub) ?? null);
   const isMe = $derived(selected?.sub === app.me?.sub);
 
+  /** Same rule as on the server: admins from the group can only be changed by other admins from the group. */
+  const locked = $derived(selected?.group_admin === true && !app.me?.group_admin);
+
   const lastSeen = (u: Account) => (u.last_seen ? `zuletzt aktiv ${formatDate(u.last_seen)}` : "noch nicht wieder angemeldet");
 
   async function show(u: Account) {
@@ -158,13 +161,15 @@
 
       {#if isMe}
         <p class="hint">Deinen eigenen Zugang kannst du nicht ändern.</p>
+      {:else if locked}
+        <p class="hint">Dieser Zugang gehört zur Administratorgruppe beim Anmeldedienst. Nur Administratoren aus dieser Gruppe können ihn ändern.</p>
       {:else if selected.group_admin}
         <p class="hint">Die Administratorrechte kommen aus der Gruppe beim Anmeldedienst und lassen sich nur dort entziehen.</p>
       {/if}
     </div>
   {/if}
   {#snippet footer()}
-    {#if selected && !isMe}
+    {#if selected && !isMe && !locked}
       {#if selected.local_admin || !selected.group_admin}
         <Button label={selected.local_admin ? (selected.group_admin ? "Zusätzliche Adminrechte entziehen" : "Adminrechte entziehen") : "Zum Administrator machen"} disabled={saving} onclick={() => toggleAdmin(selected!)} />
       {/if}

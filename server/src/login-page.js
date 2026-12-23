@@ -4,6 +4,8 @@
  * Colours follow the design tokens in app/src/app.css.
  */
 
+import { createHash } from "node:crypto";
+
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -154,6 +156,10 @@ const SCRIPT = `
     });
 })();
 `;
+
+const hash = (s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
+/** Allows exactly the inline script above. */
+export const LOGIN_CSP = `default-src 'none'; script-src ${hash(SCRIPT)}; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 
 const TEXTS = {
   idle: ["Anmelden", "Verteilerschränke planen und dokumentieren."],

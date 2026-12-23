@@ -218,7 +218,7 @@ describe("Auslieferung der Oberfläche", () => {
   });
 
   test("/v2 leitet dauerhaft auf die entsprechende Root-URL um", async () => {
-    for (const [url, target] of [["/v2", "/"], ["/v2/", "/"], ["/v2/p/12?x=1", "/p/12?x=1"], ["/v2/admin", "/admin"]]) {
+    for (const [url, target] of [["/v2", "/"], ["/v2/", "/"], ["/v2/p/12?x=1", "/p/12?x=1"], ["/v2/admin", "/admin"], ["/v2//evil.example/x", "/evil.example/x"], ["/v2///evil.example", "/evil.example"]]) {
       const r = await c("GET", url);
       assert.equal(r.status, 308, url);
       assert.equal(r.res.headers.get("location"), target, url);

@@ -153,6 +153,12 @@ export interface Plan {
 
 export const LIMITS = { fields: [1, 8], rows: [1, 12], te: [6, 48] } as const;
 
+/** Keeps a cabinet size within the limits; anything that is not a number becomes the minimum. */
+export function clampBoard(b: Plan["board"]): Plan["board"] {
+  const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, Math.round(v) || lo));
+  return { fields: clamp(b.fields, LIMITS.fields), rows: clamp(b.rows, LIMITS.rows), te: clamp(b.te, LIMITS.te) };
+}
+
 export const railKey = (field: number, row: number) => `${field}:${row}`;
 
 export function emptyPlan(name = ""): Plan {

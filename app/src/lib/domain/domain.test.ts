@@ -269,6 +269,8 @@ describe("Auswertungen", () => {
     const csv = bomCsv(buildBom(plan));
     expect(csv.startsWith('\uFEFF"Menge";"Bauteil";"Ausführung";"Breite / Stück";"Gesamtbreite"')).toBe(true);
     expect(csv).toContain('"3";"LS 1P";"B16";"1 TE";"3 TE"');
+    const row0 = buildBom(plan)[0];
+    expect(bomCsv([{ ...row0, label: '=HYPERLINK("x")', tech: "-1" }])).toContain(`"'=HYPERLINK(""x"")";"'-1"`);
     expect(csv).toContain('"1";"Reihenklemme 3P";"L/N/PE";"5,2 mm";"5,2 mm"');
     const row = deviceList(plan).find((r) => r.id === s.term)!;
     expect(row).toMatchObject({ position: "F1 R2 · 0,0–5,2 mm", phase: "L1", from: "LS 1P" });
@@ -340,6 +342,9 @@ describe("Import alter Pläne", () => {
   });
 
   it("übernimmt Geometrie, Schienen, Quellen und Verdrahtung", () => {
+    const huge = { fields: 1e9, rows: -3, te: "x" };
+    expect(loadPlanData({ schema: 2, devices: [], board: huge }, catalog).plan.board).toEqual({ fields: 8, rows: 1, te: 6 });
+    expect(loadPlanData({ ...legacy, ...huge }, catalog).plan.board).toEqual({ fields: 8, rows: 1, te: 12 });
     const { plan, legacy: wasLegacy } = loadPlanData(legacy, catalog);
     expect(wasLegacy).toBe(true);
     expect(plan).toMatchObject({ name: "Altbau", board: { fields: 1, rows: 3, te: 12 }, rails: { "0:0": { busbar: "3P", start: "L2" } }, seq: 8 });

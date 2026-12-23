@@ -39,6 +39,11 @@ CREATE TABLE IF NOT EXISTS users (
   blocked    INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS revoked_sessions (
+  id         TEXT PRIMARY KEY,
+  expires_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS plan_shares (
   plan_id    INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
   user_sub   TEXT    NOT NULL,
@@ -136,6 +141,9 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
     ),
     setLocalAdmin: db.prepare("UPDATE users SET local_admin = ? WHERE sub = ?"),
     setBlocked: db.prepare("UPDATE users SET blocked = ? WHERE sub = ?"),
+    revokeSession: db.prepare("INSERT OR IGNORE INTO revoked_sessions (id, expires_at) VALUES (?, ?)"),
+    pruneRevoked: db.prepare("DELETE FROM revoked_sessions WHERE expires_at < ?"),
+    isRevoked: db.prepare("SELECT 1 FROM revoked_sessions WHERE id = ?"),
     searchUsers: db.prepare(
       `SELECT sub, name, email FROM users
         WHERE sub <> ? AND blocked = 0 AND (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')
@@ -269,6 +277,15 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
         blocked: row.blocked === 1,
       };
     },
+
+    /** Signed-out sessions; kept only until they would have expired anyway (seconds since 1970). */
+    revokeSession(id, expiresAt) {
+      tx(() => {
+        q.pruneRevoked.run(Math.floor(Date.now() / 1000));
+        q.revokeSession.run(id, Math.ceil(expiresAt));
+      });
+    },
+    isSessionRevoked: (id) => q.isRevoked.get(id) !== undefined,
 
     /** All known users for the admin overview. */
     listAccounts: () =>

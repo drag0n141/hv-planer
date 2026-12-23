@@ -55,11 +55,20 @@ describe("Benutzerverwaltung", () => {
     assert.match(api.json.error, /gesperrt/);
     const page = await alice("GET", "/");
     assert.equal(page.status, 302);
-    assert.match(page.res.headers.get("location"), /^\/login\?error=/);
+    assert.match(page.res.headers.get("location"), /^\/login\?error=blocked$/);
     assert.deepEqual((await bob("GET", "/api/users?q=alice")).json, []);
     assert.equal((await bob("GET", "/api/plans")).json.length, 1);
     await chef("PATCH", "/api/admin/users/alice", { blocked: false });
     assert.equal((await alice("GET", "/api/plans")).json.length, 1);
+  });
+
+  test("in der App ernannte Admins können Admins aus der Gruppe nicht ändern", async () => {
+    await chef("PATCH", "/api/admin/users/bob", { admin: true });
+    assert.equal((await bob("PATCH", "/api/admin/users/chef", { blocked: true })).status, 403);
+    assert.equal((await row("chef")).blocked, false);
+    assert.equal((await bob("PATCH", "/api/admin/users/alice", { blocked: true })).status, 200);
+    await bob("PATCH", "/api/admin/users/alice", { blocked: false });
+    await chef("PATCH", "/api/admin/users/bob", { admin: false });
   });
 
   test("eigener Zugang, unbekannte Nutzer und ungültige Eingaben", async () => {

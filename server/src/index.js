@@ -7,6 +7,10 @@ import { setupAuth } from "./auth.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db.js";
 
+/** Everything comes from this server. Inline styles are needed for bound CSS variables; the login page sets its own policy. */
+const CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
 /** Builds the Express app. Separate from start() so tests can use it directly. */
 export function createApp(config, log = console) {
   const db = openDb(config.dbPath, {
@@ -22,6 +26,7 @@ export function createApp(config, log = console) {
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
       "Referrer-Policy": "same-origin",
+      "Content-Security-Policy": CSP,
     });
     next();
   });
@@ -44,7 +49,8 @@ export function createApp(config, log = console) {
 
   const appIndex = path.join(config.appDir, "index.html");
   app.get(/^\/v2(\/.*)?$/, (req, res) => {
-    const target = req.path.slice(3) || "/";
+    // Exactly one leading slash: "//host" would lead to a foreign site.
+    const target = `/${req.path.slice(3).replace(/^[/\\]+/, "")}`;
     res.redirect(308, target + req.url.slice(req.path.length));
   });
   app.use(

@@ -105,7 +105,7 @@ All settings are environment variables, see [`.env.example`](.env.example).
 | `OIDC_SCOPES` | `openid email profile` | Requested scopes |
 | `OIDC_ADMIN_GROUP` | – | Members of this group are admins. Empty = no admins by group |
 | `OIDC_GROUPS_CLAIM` | `groups` | Claim (ID token or UserInfo) that lists the user's groups |
-| `SESSION_TTL_HOURS` | `168` | Session lifetime, renewed on activity |
+| `SESSION_TTL_HOURS` | `168` | Fixed session lifetime; afterwards users sign in again at the provider |
 
 ### Storage and server
 
@@ -191,6 +191,7 @@ The group is read at sign-in, so a change there takes effect with the next login
 - Lists everyone who has signed in, with role, last activity and the names of their plans, but not the content.
 - Admins can grant admin rights and block users. Both take effect immediately, also for open sessions.
 - The plans and shares of a blocked user are kept.
+- Admins from the group can only be changed by other admins from the group.
 - Nobody can change their own access. Rights that come from the group can only be removed in the identity provider,
   which also keeps accounts and passwords.
 
@@ -243,19 +244,22 @@ For frontend work, start the server as in [Quick start](#quick-start) and run `n
 ### Login flow
 
 1. `/login` shows the login page. Its button calls `GET /api/auth/oidc/initiate`, which redirects to the provider
-   (Authorization Code with PKCE S256, state and nonce). State and PKCE verifier stay in server memory; a short-lived
-   cookie binds the flow to the browser that started it.
+   (Authorization Code with PKCE S256, state and nonce). State, nonce and PKCE verifier are kept in a
+   short-lived signed cookie, which binds the flow to the browser that started it.
 2. The provider calls `GET /api/auth/oidc/callback` and the server redeems the code.
-3. The browser is redirected to `/login?code=…` with a one-time exchange code that is valid for 60 seconds. The login
-   page redeems it via `POST /api/auth/oidc/exchange` and receives the session as an HttpOnly cookie.
+3. The browser is redirected to `/login?code=…` with a one-time exchange code that is valid for 60 seconds and only in
+   the same browser. The login page redeems it via `POST /api/auth/oidc/exchange` and receives the session as an
+   HttpOnly cookie.
 
-`GET /api/auth/oidc/config` publicly returns `enabled` and `providerName`. `POST /api/auth/logout` ends the session.
+`GET /api/auth/oidc/config` publicly returns `enabled` and `providerName`. `POST /api/auth/logout` ends the
+session, also for copies of the cookie.
 
 ### Security
 
 - Signed cookies with `HttpOnly` and `SameSite=Lax`
 - CSRF protection: state-changing requests need the `X-HV-Client` header
 - Open-redirect protection on login
+- Content Security Policy: scripts only from the app itself
 - Parameterized SQL
 
 ### API and URLs
