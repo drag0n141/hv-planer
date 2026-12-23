@@ -2,7 +2,7 @@
  * Import of plans from the previous HV-Planer (JSON up to V6.66) into schema 2.
  * Unknown device types are kept as placeholders without terminals.
  */
-import { SCHEMA, TE, emptyPlan, railKey, type Device, type DeviceDef, type DevicePhase, type Phase, type Plan } from "./types";
+import { SCHEMA, TE, clampBoard, emptyPlan, railKey, type Device, type DeviceDef, type DevicePhase, type Phase, type Plan } from "./types";
 import { stripCatalogFields } from "./plan";
 import { Wiring, isLineKind } from "./wiring";
 
@@ -42,7 +42,7 @@ const isPhase = (v: unknown): v is Phase => v === "L1" || v === "L2" || v === "L
 export function importLegacy(data: Raw, catalog: DeviceDef[]): Plan {
   const byId = new Map(catalog.map((d) => [d.id, d]));
   const plan = emptyPlan(String(data.projectName ?? "").trim());
-  plan.board = { fields: num(data.fields, 2), rows: num(data.rows, 5), te: num(data.te, 12) };
+  plan.board = clampBoard({ fields: num(data.fields, 2), rows: num(data.rows, 5), te: num(data.te, 12) });
   plan.insertStatus = data.insertStatus === "new" ? "new" : "existing";
 
   const sources: Raw[] = Array.isArray(data.externalSources) ? data.externalSources : [];
@@ -176,7 +176,7 @@ export function normalizePlan(data: Raw): Plan {
     ...data,
     schema: SCHEMA,
     name: String(data.name ?? ""),
-    board: { ...base.board, ...(data.board ?? {}) },
+    board: clampBoard({ ...base.board, ...(data.board ?? {}) }),
     rails: { ...(data.rails ?? {}) },
     sources: Array.isArray(data.sources) ? data.sources : [],
     devices: Array.isArray(data.devices) ? data.devices.map((d: Raw): Device => ({ ...DEVICE_DEFAULTS, ...(d as Device), inputs: { ...(d.inputs ?? {}) } })) : [],

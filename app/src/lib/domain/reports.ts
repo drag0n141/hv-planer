@@ -123,7 +123,8 @@ export function buildBom(plan: Plan, onlyNew = false): BomRow[] {
     .sort((a, b) => a.label.localeCompare(b.label, "de", { numeric: true }) || a.tech.localeCompare(b.tech, "de", { numeric: true }));
 }
 
-const csvCell = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
+/** Text that a spreadsheet would run as a formula gets a leading apostrophe. */
+const csvCell = (v: string | number) => `"${String(v).replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""')}"`;
 
 /** CSV with semicolons and BOM so Excel detects umlauts and columns correctly. */
 export function bomCsv(rows: BomRow[]): string {

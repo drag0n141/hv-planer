@@ -241,13 +241,16 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
         assert.equal((await request(jar, `${base}/`)).status, 200);
 
         // 5. code can be used once only
-        assert.equal((await exchange(new Jar(), code)).status, 400);
+        assert.equal((await exchange(jar, code)).status, 400);
 
-        // 6. Abmelden
+        // 6. Abmelden: auch eine Kopie des Cookies gilt danach nicht mehr
+        const copy = { headers: { Cookie: `hv_session=${jar.get("hv_session")}` } };
+        assert.equal((await fetch(`${base}/api/me`, copy)).status, 200);
         const out = await request(jar, `${base}/api/auth/logout`, { method: "POST", headers: { "X-HV-Client": "1" } });
         assert.equal(out.status, 200);
         assert.equal(jar.get("hv_session"), undefined);
         assert.equal((await request(jar, `${base}/api/me`)).status, 401);
+        assert.equal((await fetch(`${base}/api/me`, copy)).status, 401);
       } finally {
         await stopApp(a);
       }
@@ -290,7 +293,7 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
       assert.equal(a.db.listAccounts()[0].sub, "alice"); // schon durch die Anmeldung bekannt
       a.db.updateAccount("alice", { blocked: true });
       const denied = await login();
-      assert.match(denied.loc.searchParams.get("error"), /gesperrt/);
+      assert.equal(denied.loc.searchParams.get("error"), "blocked");
       assert.equal(denied.jar.get("hv_session"), undefined);
     } finally {
       await stopApp(a);
@@ -351,14 +354,13 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
       const bad = await request(jar, tampered.href);
       assert.equal(new URL(bad.headers.get("location"), base).searchParams.has("code"), false);
 
-      // The state was not consumed by the failed attempt, but the binding cookie is gone:
-      // a planted callback link in a foreign browser (without the cookie) fails.
+      // A planted callback link in a foreign browser (without the cookie) fails.
       const stranger = await request(new Jar(), callbackUrl);
       const loc = new URL(stranger.headers.get("location"), base);
       assert.equal(loc.searchParams.has("code"), false);
-      assert.match(loc.searchParams.get("error"), /nicht von diesem Browser/);
+      assert.equal(loc.searchParams.get("error"), "expired");
 
-      // Reusing the same callback in the same browser: the state is consumed
+      // Reusing the same callback in the same browser: the login cookie is gone
       const jar2 = new Jar();
       const first = await startLogin(jar2, "alice");
       const r1 = await finishLogin(jar2, first.callbackUrl);
@@ -370,13 +372,42 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
     }
   });
 
+  test("Austausch-Code gilt nur im Browser, der sich angemeldet hat", async () => {
+    const a = await startApp("post");
+    try {
+      const jar = new Jar();
+      const { callbackUrl } = await startLogin(jar, "alice");
+      const cb = await request(jar, callbackUrl);
+      const code = new URL(cb.headers.get("location"), base).searchParams.get("code");
+      const stranger = new Jar();
+      assert.equal((await exchange(stranger, code)).status, 400);
+      assert.equal(stranger.get("hv_session"), undefined);
+    } finally {
+      await stopApp(a);
+    }
+  });
+
+  test("viele begonnene Anmeldungen stören eine laufende nicht", async () => {
+    const a = await startApp("post");
+    try {
+      const jar = new Jar();
+      const { callbackUrl } = await startLogin(jar, "alice");
+      for (let i = 0; i < 5100; i += 100) {
+        await Promise.all(Array.from({ length: 100 }, () => fetch(`${base}/api/auth/oidc/initiate`, { redirect: "manual" }).then((r) => r.arrayBuffer())));
+      }
+      assert.equal((await finishLogin(jar, callbackUrl)).ex.status, 200);
+    } finally {
+      await stopApp(a);
+    }
+  });
+
   test("Provider-Fehler werden auf der Login-Seite angezeigt", async () => {
     const a = await startApp("post");
     try {
       const res = await request(new Jar(), `${base}/api/auth/oidc/callback?error=access_denied&error_description=Abgelehnt`);
       const loc = new URL(res.headers.get("location"), base);
       assert.equal(loc.pathname, "/login");
-      assert.equal(loc.searchParams.get("error"), "Abgelehnt");
+      assert.equal(loc.searchParams.get("error"), "denied");
       assert.equal((await request(new Jar(), `${base}/api/auth/oidc/callback`)).status, 302);
     } finally {
       await stopApp(a);
@@ -391,6 +422,7 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
         ["//evil.example/x", "/"],
         ["https://evil.example", "/"],
         ["/api/plans", "/"],
+        [`/${"a".repeat(5000)}`, "/"],
       ]) {
         const jar = new Jar();
         const { callbackUrl } = await startLogin(jar, "alice", ret);

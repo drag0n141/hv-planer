@@ -64,7 +64,7 @@ export function createApiRouter(db, config) {
   }
 
   r.get("/me", (req, res) => {
-    res.json({ sub: req.user.sub, name: req.user.name, email: req.user.email, admin: req.user.admin === true });
+    res.json({ sub: req.user.sub, name: req.user.name, email: req.user.email, admin: req.user.admin === true, group_admin: req.user.groupAdmin === true });
   });
 
   // Users selectable for shares (everyone who has signed in before, except yourself)
@@ -230,6 +230,10 @@ export function createApiRouter(db, config) {
     if (!db.getUser(sub)) return res.status(404).json({ error: "not found" });
     // Whoever acts here stays an admin, so there is always at least one left.
     if (sub === req.user.sub) return res.status(400).json({ error: "Den eigenen Zugang kannst du nicht ändern." });
+    // Otherwise someone who was only granted the role here could lock out the admins of the provider's group.
+    if (db.getAccount(sub)?.groupAdmin && !req.user.groupAdmin) {
+      return res.status(403).json({ error: "Administratoren aus der Gruppe können nur von Administratoren aus der Gruppe geändert werden." });
+    }
     db.updateAccount(sub, { admin, blocked });
     res.json(db.listAccounts().find((u) => u.sub === sub));
   });

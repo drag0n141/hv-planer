@@ -3,9 +3,9 @@
  * they never change the plan passed in and return a new one.
  */
 import {
-  LIMITS,
   PHASES,
   TE,
+  clampBoard,
   defOf,
   defWidthMM,
   railConfig,
@@ -309,8 +309,7 @@ export function outOfBounds(plan: Plan, board: Plan["board"]): Device[] {
 
 /** Changes the cabinet size. Devices outside are removed. */
 export function setBoard(src: Plan, wanted: Plan["board"]): Plan {
-  const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, Math.round(v) || lo));
-  const board = { fields: clamp(wanted.fields, LIMITS.fields), rows: clamp(wanted.rows, LIMITS.rows), te: clamp(wanted.te, LIMITS.te) };
+  const board = clampBoard(wanted);
   const plan = clone(src);
   const gone = new Set(outOfBounds(plan, board).map((d) => d.id));
   plan.board = board;

@@ -51,6 +51,8 @@ export interface Me {
   name: string;
   email: string;
   admin: boolean;
+  /** Admin through the provider's group, not only granted in the app. */
+  group_admin: boolean;
 }
 
 export type Permission = "owner" | "editor" | "viewer";

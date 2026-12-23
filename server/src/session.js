@@ -32,6 +32,12 @@ export function verify(token, secret, expectedType) {
   return obj;
 }
 
+/**
+ * Stable ID of a signed token, used to revoke it. Built from the signed part only,
+ * because the encoding of the signature is not unique.
+ */
+export const tokenId = (token) => crypto.createHash("sha256").update(token.slice(0, token.lastIndexOf("."))).digest("base64url");
+
 export function parseCookies(header) {
   const out = {};
   if (!header) return out;
