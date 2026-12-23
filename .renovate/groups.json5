@@ -1,0 +1,23 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  packageRules: [
+    {
+      description: "Keep Node.js in the Dockerfile and in CI on the same version",
+      groupName: "Node.js",
+      matchDatasources: ["docker", "github-releases"],
+      matchDepNames: ["node"],
+      group: {
+        commitMessageTopic: "{{{groupName}}} group",
+      },
+    },
+    {
+      description: "Svelte and Vite depend on each other's versions",
+      groupName: "Svelte and Vite",
+      matchDatasources: ["npm"],
+      matchPackageNames: ["svelte", "svelte-check", "@sveltejs/**", "@tsconfig/svelte", "vite", "vitest"],
+      group: {
+        commitMessageTopic: "{{{groupName}}} group",
+      },
+    },
+  ],
+}
