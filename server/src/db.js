@@ -32,7 +32,11 @@ CREATE TABLE IF NOT EXISTS users (
   sub        TEXT PRIMARY KEY,
   name       TEXT NOT NULL,
   email      TEXT NOT NULL DEFAULT '',
-  last_seen  TEXT NOT NULL
+  last_seen  TEXT NOT NULL,
+  created_at TEXT,
+  group_admin INTEGER,
+  local_admin INTEGER NOT NULL DEFAULT 0,
+  blocked    INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS plan_shares (
@@ -71,6 +75,22 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
     db.exec("ALTER TABLE plans ADD COLUMN schema INTEGER NOT NULL DEFAULT 1");
   }
 
+  // User management added later: roles and blocking. group_admin stays NULL until the provider's
+  // answer is known. Owners who have not signed in since the users table exists are added as well,
+  // so the overview is complete; their last_seen is empty.
+  if (!db.prepare("PRAGMA table_info(users)").all().some((c) => c.name === "blocked")) {
+    db.exec(`
+      BEGIN IMMEDIATE;
+      ALTER TABLE users ADD COLUMN created_at TEXT;
+      ALTER TABLE users ADD COLUMN group_admin INTEGER;
+      ALTER TABLE users ADD COLUMN local_admin INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE users ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0;
+      INSERT OR IGNORE INTO users (sub, name, email, last_seen)
+        SELECT owner, COALESCE(MAX(owner_name), owner), '', '' FROM plans GROUP BY owner;
+      COMMIT;
+    `);
+  }
+
   const q = {
     insert: db.prepare(
       `INSERT INTO plans (owner, owner_name, name, data, schema, version, created_at, updated_at, updated_by)
@@ -96,13 +116,29 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
     delShare: db.prepare("DELETE FROM plan_shares WHERE plan_id = ? AND user_sub = ?"),
     getUser: db.prepare("SELECT sub, name, email FROM users WHERE sub = ?"),
     upsertUser: db.prepare(
-      `INSERT INTO users (sub, name, email, last_seen) VALUES (?, ?, ?, ?)
-       ON CONFLICT(sub) DO UPDATE SET name = excluded.name, email = excluded.email, last_seen = excluded.last_seen
-       WHERE users.name <> excluded.name OR users.email <> excluded.email OR users.last_seen < ?`
+      `INSERT INTO users (sub, name, email, last_seen, created_at, group_admin) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(sub) DO UPDATE SET name = excluded.name, email = excluded.email, last_seen = excluded.last_seen,
+         group_admin = COALESCE(users.group_admin, excluded.group_admin)
+       WHERE users.name <> excluded.name OR users.email <> excluded.email OR users.last_seen < ? OR users.group_admin IS NULL`
     ),
+    setGroupAdmin: db.prepare("UPDATE users SET group_admin = ? WHERE sub = ?"),
+    getAccount: db.prepare("SELECT group_admin, local_admin, blocked FROM users WHERE sub = ?"),
+    listAccounts: db.prepare(
+      `SELECT u.*,
+              (SELECT COUNT(*) FROM plans p WHERE p.owner = u.sub) AS plan_count,
+              (SELECT COUNT(*) FROM plan_shares s WHERE s.user_sub = u.sub) AS shared_count
+         FROM users u ORDER BY u.name COLLATE NOCASE, u.sub`
+    ),
+    listOwned: db.prepare(
+      `SELECT p.id, p.name, p.schema, p.created_at, p.updated_at, p.updated_by,
+              (SELECT COUNT(*) FROM plan_shares s WHERE s.plan_id = p.id) AS share_count
+         FROM plans p WHERE p.owner = ? ORDER BY p.updated_at DESC, p.id DESC`
+    ),
+    setLocalAdmin: db.prepare("UPDATE users SET local_admin = ? WHERE sub = ?"),
+    setBlocked: db.prepare("UPDATE users SET blocked = ? WHERE sub = ?"),
     searchUsers: db.prepare(
       `SELECT sub, name, email FROM users
-        WHERE sub <> ? AND (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')
+        WHERE sub <> ? AND blocked = 0 AND (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')
         ORDER BY name COLLATE NOCASE LIMIT 20`
     ),
     update: db.prepare(
@@ -208,10 +244,56 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
     },
 
     /** Remembers signed-in users so plans can be shared with them. */
-    upsertUser({ sub, name, email }) {
+    upsertUser({ sub, name, email, admin }) {
       const now = new Date();
       const staleBefore = new Date(now.getTime() - 3600_000).toISOString(); // write at most once per hour
-      q.upsertUser.run(sub, name, email ?? "", now.toISOString(), staleBefore);
+      q.upsertUser.run(sub, name, email ?? "", now.toISOString(), now.toISOString(), admin === true ? 1 : 0, staleBefore);
+    },
+
+    /** Records a completed sign-in; only here does a changed group membership take effect. */
+    recordLogin(user) {
+      tx(() => {
+        this.upsertUser(user);
+        q.setGroupAdmin.run(user.admin === true ? 1 : 0, user.sub);
+      });
+    },
+
+    /** Role and blocking state, or null for a user not seen yet. */
+    getAccount(sub) {
+      const row = q.getAccount.get(sub);
+      if (!row) return null;
+      return {
+        // null: signed in before roles were stored, the session still knows the answer
+        groupAdmin: row.group_admin == null ? null : row.group_admin === 1,
+        localAdmin: row.local_admin === 1,
+        blocked: row.blocked === 1,
+      };
+    },
+
+    /** All known users for the admin overview. */
+    listAccounts: () =>
+      q.listAccounts.all().map((u) => ({
+        sub: u.sub,
+        name: u.name,
+        email: u.email,
+        created_at: u.created_at ?? null,
+        last_seen: u.last_seen || null,
+        group_admin: u.group_admin === 1,
+        local_admin: u.local_admin === 1,
+        admin: u.group_admin === 1 || u.local_admin === 1,
+        blocked: u.blocked === 1,
+        plan_count: u.plan_count,
+        shared_count: u.shared_count,
+      })),
+
+    /** Plans owned by a user, without their content. */
+    listOwnedPlans: (sub) => q.listOwned.all(sub),
+
+    updateAccount(sub, { admin, blocked }) {
+      tx(() => {
+        if (admin !== undefined) q.setLocalAdmin.run(admin ? 1 : 0, sub);
+        if (blocked !== undefined) q.setBlocked.run(blocked ? 1 : 0, sub);
+      });
     },
 
     getUser: (sub) => q.getUser.get(sub) ?? null,

@@ -51,7 +51,7 @@ For frontend work run `npm run dev` in `app/` next to the server; Vite proxies `
 | `OIDC_CLIENT_SECRET` | – | Empty = public client; otherwise `client_secret_post` |
 | `OIDC_PROVIDER_NAME` | `OIDC Provider` | Label of the login button |
 | `OIDC_SCOPES` | `openid email profile` | Requested scopes |
-| `OIDC_ADMIN_GROUP` | – | Members of this group may maintain the device catalog. Empty = nobody |
+| `OIDC_ADMIN_GROUP` | – | Members of this group are admins (device catalog, user management). Empty = no admins by group |
 | `OIDC_GROUPS_CLAIM` | `groups` | Claim (ID token or UserInfo) that lists the user's groups |
 | `SESSION_TTL_HOURS` | `168` | Session lifetime, renewed on activity |
 | `HISTORY_KEEP` | `50` | Versions kept per plan |
@@ -61,7 +61,7 @@ For frontend work run `npm run dev` in `app/` next to the server; Vite proxies `
 | `PORT` | `8080` | Listen port |
 | `APP_DIR` | `/app/app` (image) | Built new interface (`app/dist`) |
 
-Who may sign in is controlled by the identity provider (e.g. by assigning the application to users or groups there); the app accepts every user the provider authenticates.
+Who may sign in is controlled by the identity provider (e.g. by assigning the application to users or groups there); the app accepts every user the provider authenticates unless an admin has blocked them in the app (see "User management").
 
 ## Interface
 
@@ -92,9 +92,14 @@ that works on phones.
   on start. Catalog admins add their own devices at `/admin` (width in TE or mm, inputs, outputs, which input an
   output passes on, busbar behaviour, rotated phases, circuit symbol, placeholder), hide built-in ones or copy them
   as a template. Built-in devices cannot be edited, so application updates never overwrite local changes.
-- **Catalog admins** are the members of `OIDC_ADMIN_GROUP`. The provider has to send the groups claim; many need an
-  extra scope for that (e.g. add `groups` to `OIDC_SCOPES`). The role is read at sign-in, so a change takes effect
-  with the next login.
+- **User management:** admins see everyone who has signed in at `/admin/users`, with role, last activity and the
+  names of their plans (not the content). They can grant admin rights in addition to the group and block users.
+  Both take effect immediately, also for sessions that are already open. A blocked user's plans and shares are kept.
+  Accounts and passwords stay with the identity provider. Nobody can change their own access, and rights that come
+  from the group can only be removed there. The first admin always comes from `OIDC_ADMIN_GROUP`.
+- **Admins** are the members of `OIDC_ADMIN_GROUP` and users who were granted the role in the app. The provider has to send the groups claim; many need an
+  extra scope for that (e.g. add `groups` to `OIDC_SCOPES`). The group is read at sign-in, so a change there takes
+  effect with the next login.
 - **Plans keep a snapshot** of the device definitions they use. Changing or deleting a catalog entry never alters
   existing plans; the device properties offer an update when the catalog entry has changed.
 - **Per browser** (not stored in the plan): zoom and viewport per plan, "Zur Auswahl springen", rail detail view.

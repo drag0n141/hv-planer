@@ -88,6 +88,31 @@ export interface Saved {
   updated_at: string;
 }
 
+/** A user as seen by admins. Admin rights come from the provider's group or are granted in the app. */
+export interface Account {
+  sub: string;
+  name: string;
+  email: string;
+  created_at: string | null;
+  last_seen: string | null;
+  group_admin: boolean;
+  local_admin: boolean;
+  admin: boolean;
+  blocked: boolean;
+  plan_count: number;
+  shared_count: number;
+}
+
+export interface OwnedPlan {
+  id: number;
+  name: string;
+  schema: number;
+  created_at: string;
+  updated_at: string;
+  updated_by: string | null;
+  share_count: number;
+}
+
 const enc = encodeURIComponent;
 
 export const api = {
@@ -107,6 +132,10 @@ export const api = {
   shares: (id: number) => req<Share[]>("GET", `/plans/${id}/shares`),
   setShare: (id: number, sub: string, permission: Share["permission"]) => req<Share[]>("PUT", `/plans/${id}/shares/${enc(sub)}`, { permission }),
   removeShare: (id: number, sub: string) => req<{ ok: true }>("DELETE", `/plans/${id}/shares/${enc(sub)}`),
+
+  accounts: () => req<Account[]>("GET", "/admin/users"),
+  accountPlans: (sub: string) => req<OwnedPlan[]>("GET", `/admin/users/${enc(sub)}/plans`),
+  updateAccount: (sub: string, change: { admin?: boolean; blocked?: boolean }) => req<Account>("PATCH", `/admin/users/${enc(sub)}`, change),
 
   catalog: () => req<CatalogEntry[]>("GET", "/catalog"),
   createDef: (def: Omit<DeviceDef, "id"> & { hidden?: boolean }) => req<CatalogEntry>("POST", "/catalog", def),

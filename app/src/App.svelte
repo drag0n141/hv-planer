@@ -5,6 +5,7 @@
   import Admin from "./routes/Admin.svelte";
   import Editor from "./routes/Editor.svelte";
   import Plans from "./routes/Plans.svelte";
+  import Users from "./routes/Users.svelte";
 
   let error = $state("");
   let ready = $state(false);
@@ -40,6 +41,8 @@
     <Plans />
   {:else if app.route.name === "admin"}
     <Admin />
+  {:else if app.route.name === "users"}
+    <Users />
   {:else if app.route.name === "notfound"}
     <div class="empty stack">
       <p>Diese Seite gibt es nicht.</p>

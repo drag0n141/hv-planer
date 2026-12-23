@@ -184,6 +184,13 @@
     text-align: center;
   }
   @media (max-width: 560px) {
+    .top h1 {
+      font-size: var(--fs-lg);
+    }
+    .user,
+    .top :global(.btn:not(.icon-only) svg) {
+      display: none;
+    }
     .top :global(.btn:not(.icon-only)) {
       padding: 0 var(--s2);
     }

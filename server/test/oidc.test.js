@@ -278,6 +278,38 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
     }
   });
 
+  test("gesperrte Nutzer können sich nicht anmelden", async () => {
+    const a = await startApp("post");
+    try {
+      const login = async () => {
+        const jar = new Jar();
+        const { callbackUrl } = await startLogin(jar, "alice", "/");
+        return { jar, ...(await finishLogin(jar, callbackUrl)) };
+      };
+      assert.equal((await login()).ex.status, 200);
+      assert.equal(a.db.listAccounts()[0].sub, "alice"); // schon durch die Anmeldung bekannt
+      a.db.updateAccount("alice", { blocked: true });
+      const denied = await login();
+      assert.match(denied.loc.searchParams.get("error"), /gesperrt/);
+      assert.equal(denied.jar.get("hv_session"), undefined);
+    } finally {
+      await stopApp(a);
+    }
+  });
+
+  test("Gruppenwechsel wirkt mit der nächsten Anmeldung", async () => {
+    const a = await startApp("post", { OIDC_ADMIN_GROUP: "hv-admins" });
+    try {
+      a.db.upsertUser({ sub: "chef", name: "Chef", email: "", admin: false });
+      const jar = new Jar();
+      const { callbackUrl } = await startLogin(jar, "chef", "/");
+      await finishLogin(jar, callbackUrl);
+      assert.equal(a.db.getAccount("chef").groupAdmin, true);
+    } finally {
+      await stopApp(a);
+    }
+  });
+
   test("ohne OIDC_ADMIN_GROUP ist niemand Admin", async () => {
     const a = await startApp("post");
     try {
