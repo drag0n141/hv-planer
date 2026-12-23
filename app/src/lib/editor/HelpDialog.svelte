@@ -13,9 +13,13 @@
       <p>Im Modus <b>Ansehen</b> zeigt ein Tipp auf ein Gerät, woher es gespeist wird und was es versorgt. Die Suche findet Bezeichnungen, Gerätenamen und RCD-Gruppen. Zum Ändern oben <b>Bearbeiten</b> einschalten.</p>
     </section>
     <section>
+      <h3>Einstellungen und Gerätekatalog</h3>
+      <p>Die <b>Einstellungen</b> des Plans und den <b>Gerätekatalog</b> (für Administratoren) öffnest du oben in der Kopfzeile, am Handy über das Menü. Der Plan bleibt dabei offen: „Zum Plan“ führt an dieselbe Stelle zurück.</p>
+    </section>
+    <section>
       <h3>Schrank aufbauen</h3>
       <ol>
-        <li>Unter <b>Menü → Schrankgröße</b> Felder, Reihen und TE je Reihe festlegen.</li>
+        <li>Unter <b>Einstellungen → Schrankgröße</b> Felder, Reihen und TE je Reihe festlegen.</li>
         <li>Gerät in der Palette wählen und auf eine Reihe klicken. TE-Geräte rasten auf ganze TE, Reihenklemmen auf 0,1 mm und an Nachbarkanten. Ist die Stelle belegt, rücken die Geräte rechts davon nach.</li>
         <li>Gerät anklicken, um Bezeichnung, technische Angabe, Status (Bestand/Neu), Breite (TE in halben Schritten oder mm), Phase und RCD-Gruppe zu ändern. Die Bezeichnung lässt sich auch direkt in der Liste eintragen.</li>
         <li>Verschieben: mit der Maus ziehen, am Touchscreen lange drücken und ziehen. Die Pfeiltasten rücken um einen Rasterschritt.</li>
@@ -28,7 +32,7 @@
     </section>
     <section>
       <h3>Verdrahtung</h3>
-      <p>Externe Zuleitungen legst du unter <b>Menü → Externe Quellen</b> an. In den Eigenschaften eines Geräts wählst du je Eingang die Quelle oder verbindest alle Eingänge auf einmal. Unter „Abgänge“ lassen sich Ziele direkt anhängen; bei Abzweigklemmen ein kompletter Abgang in einem Schritt. Ausgänge mit falscher Phase oder ohne freien Platz sind gesperrt. N und PE werden unabhängig vom Außenleiter geführt.</p>
+      <p>Externe Zuleitungen legst du unter <b>Einstellungen → Externe Quellen</b> an. In den Eigenschaften eines Geräts wählst du je Eingang die Quelle oder verbindest alle Eingänge auf einmal. Unter „Abgänge“ lassen sich Ziele direkt anhängen; bei Abzweigklemmen ein kompletter Abgang in einem Schritt. Ausgänge mit falscher Phase oder ohne freien Platz sind gesperrt. N und PE werden unabhängig vom Außenleiter geführt.</p>
     </section>
     <section>
       <h3>Auswertungen</h3>

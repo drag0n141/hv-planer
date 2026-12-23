@@ -1,12 +1,14 @@
 <script lang="ts">
   /** Maintain the device catalog (admins only): add own devices, hide built-in ones or copy them as a template. */
   import { api } from "../lib/api";
+  import AppNav from "../lib/AppNav.svelte";
   import { app } from "../lib/app.svelte";
   import { stripCatalogFields, widthText } from "../lib/domain/plan";
   import { symbolOf } from "../lib/domain/reports";
   import { PORT_KINDS, ROLES, SYMBOLS, defWidthMM, type CatalogEntry, type DeviceDef, type DeviceRole, type PortKind, type SymbolKind } from "../lib/domain/types";
   import Button from "../lib/ui/Button.svelte";
   import Dialog from "../lib/ui/Dialog.svelte";
+  import Menu from "../lib/ui/Menu.svelte";
   import { feedback } from "../lib/ui/feedback.svelte";
 
   const ROLE_LABEL: Record<DeviceRole, string> = {
@@ -143,8 +145,9 @@
 
 <div class="page">
   <header class="top">
-    <Button chrome icon="back" iconOnly label="Zur Planliste" onclick={() => app.go("/")} />
+    <Button chrome icon="back" title={app.planId == null ? "Zur Planliste" : "Zurück zum Plan"} label={app.planId == null ? "Pläne" : "Zum Plan"} onclick={() => app.closeArea()} />
     <h1 class="grow truncate">Gerätekatalog</h1>
+    <Menu>{#snippet children(run)}<AppNav {run} />{/snippet}</Menu>
   </header>
 
   {#if !app.me?.admin}
