@@ -1,7 +1,7 @@
 <script lang="ts">
   /** Properties of the selection: device (with wiring), row or plan overview. */
   import { app } from "../app.svelte";
-  import { WIDTH_LIMITS, positionText, railUsage, refreshDef, stripCatalogFields, summarize, usesTE, widthText } from "../domain/plan";
+  import { WIDTH_LIMITS, count, positionText, railUsage, refreshDef, stripCatalogFields, summarize, usesTE, widthText } from "../domain/plan";
   import { neutralSource } from "../domain/reports";
   import { DEVICE_PHASES, PHASES, TE, isSourceId, railConfig, type Conductor, type Device, type DevicePhase, type OutputPort, type PortKind } from "../domain/types";
   import { isLineKind } from "../domain/wiring";
@@ -349,7 +349,7 @@
     <header><h2 class="grow truncate">Übersicht</h2></header>
     <div class="body">
       <dl class="kv">
-        <dt>Schrank</dt><dd>{editor.plan.board.fields} Felder · {editor.plan.board.rows} Reihen · {editor.plan.board.te} TE</dd>
+        <dt>Schrank</dt><dd>{count(editor.plan.board.fields, "Feld", "Felder")} · {count(editor.plan.board.rows, "Reihe", "Reihen")} · {editor.plan.board.te} TE</dd>
         <dt>Geräte</dt><dd>{summary.devices}{summary.newDevices ? ` (${summary.newDevices} neu)` : ""}</dd>
         <dt>Belegt</dt><dd>{summary.usedMM.toLocaleString("de-DE")} mm ({summary.usedPercent} %)</dd>
         <dt>Frei</dt><dd>{summary.freeMM.toLocaleString("de-DE")} mm · {(summary.freeMM / TE).toLocaleString("de-DE", { maximumFractionDigits: 1 })} TE</dd>

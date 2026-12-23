@@ -103,7 +103,7 @@
               {#if p.schema === 2}<Button variant="ghost" icon="share" iconOnly label="Teilen" onclick={() => (shareId = p.id)} />{/if}
               <Button variant="ghost" icon="trash" iconOnly label="Löschen" onclick={() => remove(p)} />
             {:else}
-              <Button variant="ghost" icon="logout" iconOnly label="Freigabe verlassen" onclick={() => leave(p)} />
+              <Button variant="ghost" icon="close" iconOnly label="Freigabe verlassen" onclick={() => leave(p)} />
             {/if}
           </li>
         {/each}

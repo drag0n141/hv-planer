@@ -48,4 +48,5 @@
       {/each}
     </div>
   {/if}
+  {#snippet footer()}<Button variant="primary" label="Schließen" onclick={onclose} />{/snippet}
 </Dialog>

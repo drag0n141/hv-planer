@@ -4,7 +4,7 @@
    * any screen size via the viewBox (pan, zoom, pinch).
    */
   import { untrack } from "svelte";
-  import { fitAt, railUsage, widthText } from "../domain/plan";
+  import { count, fitAt, railUsage, widthText } from "../domain/plan";
   import { PHASES, TE, defWidthMM, railConfig, type Conductor, type Device, type DeviceDef, type RailConfig } from "../domain/types";
   import Button from "../ui/Button.svelte";
   import { editor } from "./editor.svelte";
@@ -506,8 +506,10 @@
 
   /** Font size for narrow devices labelled vertically. */
   const narrowSize = (width: number) => Math.min(7, Math.max(2.8, width * 0.42));
-  const fit2 = (s: string, mm: number, size: number) => {
-    const max = Math.max(1, Math.floor(mm / (size * 0.56)));
+  /** Mean glyph width of the bold names, in em. */
+  const BOLD = 0.64;
+  const fit2 = (s: string, mm: number, size: number, em = 0.56) => {
+    const max = Math.max(1, Math.floor(mm / (size * em)));
     return s.length > max ? s.slice(0, Math.max(1, max - 1)) + "…" : s;
   };
 
@@ -603,7 +605,7 @@
     {#each { length: plan.board.fields } as _, f}
       <rect class="field" x={fieldX(f)} y="0" width={fieldW} height={totalH} rx="3" />
       <text class="field-title" x={fieldX(f) + PAD} y="9.5">Feld {f + 1}</text>
-      <text class="field-meta" x={fieldX(f) + fieldW - PAD} y="9.5">{plan.board.rows} Reihen · {plan.board.te} TE</text>
+      <text class="field-meta" x={fieldX(f) + fieldW - PAD} y="9.5">{count(plan.board.rows, "Reihe", "Reihen")} · {plan.board.te} TE</text>
     {/each}
 
     {#each rails as rail (`${rail.f}:${rail.r}`)}
@@ -678,10 +680,10 @@
         {/if}
         {#if s.narrow}
           <text class="t-name" font-size={narrowSize(s.d.width)} transform="translate({s.d.width / 2} {DEV_H - 9}) rotate(-90)" dominant-baseline="central">
-            {fit2(s.name || s.kind, DEV_H - 16, narrowSize(s.d.width))}
+            {fit2(s.name || s.kind, DEV_H - 16, narrowSize(s.d.width), BOLD)}
           </text>
         {:else}
-          <text class="t-name" x={s.d.width / 2} y="18" text-anchor="middle" font-size="6.4">{fit2(s.name || s.kind, s.d.width - 3, 6.4)}</text>
+          <text class="t-name" x={s.d.width / 2} y="18" text-anchor="middle" font-size="6.4">{fit2(s.name || s.kind, s.d.width - 3, 6.4, BOLD)}</text>
           {#if s.name}<text class="t-sub" x={s.d.width / 2} y="27" text-anchor="middle" font-size="4.8">{fit2(s.kind, s.d.width - 3, 4.8)}</text>{/if}
           <text class="t-tech" x={s.d.width / 2} y={DEV_H - 18} text-anchor="middle" font-size="5">{fit2(s.tech, s.d.width - 3, 5)}</text>
           <text class="t-sub" x={s.d.width / 2} y={DEV_H - 10.5} text-anchor="middle" font-size="4.2">{fit2(s.meta, s.d.width - 3, 4.2)}</text>

@@ -211,7 +211,8 @@ export class Editor {
   }
 
   private apply(plan: Plan) {
-    this.plan = plan;
+    // The palette switch is a tool setting, not a change to the plan content.
+    this.plan = { ...plan, insertStatus: this.plan.insertStatus };
     this.lastKey = "";
     const s = this.selection;
     if (s?.kind === "device" && !plan.devices.some((d) => d.id === s.id)) this.select(null);
@@ -363,7 +364,9 @@ export class Editor {
   }
 
   setInsertStatus(status: Plan["insertStatus"]) {
-    this.commit({ ...this.plan, insertStatus: status });
+    if (!this.canEdit || status === this.plan.insertStatus) return;
+    this.plan = { ...this.plan, insertStatus: status };
+    this.schedule();
   }
 }
 

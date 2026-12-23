@@ -24,13 +24,13 @@
     <p class="empty">{onlyNew ? "Keine als „Neu“ markierten Geräte." : "Noch keine Geräte im Plan."}</p>
   {:else}
     <table class="table">
-      <thead><tr><th class="num">Menge</th><th>Bauteil</th><th>Ausführung</th><th>Breite / Stück</th><th class="cat">Gesamtbreite</th></tr></thead>
+      <thead><tr><th class="num">Menge</th><th>Bauteil</th><th class="cat">Ausführung</th><th>Breite / Stück</th><th class="cat">Gesamtbreite</th></tr></thead>
       <tbody>
         {#each rows as r (r.label + r.tech + r.width)}
           <tr>
             <td class="num"><b>{r.count}</b>{#if !onlyNew && r.countNew}<div class="hint">{r.countNew} neu</div>{/if}</td>
-            <td>{r.label}</td>
-            <td>{r.tech}</td>
+            <td>{r.label}<div class="hint narrow">{r.tech}</div></td>
+            <td class="cat">{r.tech}</td>
             <td class="nowrap">{r.width}</td>
             <td class="cat nowrap">{r.total}</td>
           </tr>
@@ -57,6 +57,9 @@
   .nowrap {
     white-space: nowrap;
   }
+  .narrow {
+    display: none;
+  }
   tfoot td {
     padding: var(--s2) var(--s3);
     background: var(--surface-2);
@@ -64,6 +67,9 @@
   @media (max-width: 600px) {
     .cat {
       display: none;
+    }
+    .narrow {
+      display: block;
     }
   }
   @media print {
@@ -73,6 +79,9 @@
     }
     .cat {
       display: table-cell;
+    }
+    .narrow {
+      display: none;
     }
   }
 </style>

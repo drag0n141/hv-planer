@@ -13,6 +13,8 @@
   };
   let { open, title, size = "md", onclose, children, footer }: Props = $props();
   let el: HTMLDialogElement | undefined = $state();
+  /** Only a press that starts on the backdrop closes: selecting text and releasing outside must not. */
+  let pressedBackdrop = false;
 
   $effect(() => {
     if (!el) return;
@@ -28,8 +30,9 @@
     e.preventDefault();
     onclose();
   }}
+  onpointerdown={(e) => (pressedBackdrop = e.target === el)}
   onclick={(e) => {
-    if (e.target === el) onclose();
+    if (e.target === el && pressedBackdrop) onclose();
   }}
 >
   {#if open}

@@ -53,7 +53,7 @@
 
 <Dialog open={planId != null} title="Plan teilen" {onclose}>
   <div class="stack">
-    <label class="field"><span>Nutzer suchen (Name oder E-Mail)</span>
+    <label class="field"><span>Benutzer suchen</span>
       <input class="input" type="search" bind:value={q} oninput={search} placeholder="Name oder E-Mail" />
     </label>
     {#each candidates as u (u.sub)}
@@ -63,7 +63,7 @@
         <Button label="Bearbeiter" onclick={() => set(u.sub, "editor")} />
       </div>
     {:else}
-      {#if searched}<p class="hint">Niemand gefunden. Nutzer erscheinen hier, sobald sie sich einmal angemeldet haben.</p>{/if}
+      {#if searched}<p class="hint">Niemand gefunden. Benutzer erscheinen hier, sobald sie sich einmal angemeldet haben.</p>{/if}
     {/each}
 
     <h3>Freigegeben für</h3>

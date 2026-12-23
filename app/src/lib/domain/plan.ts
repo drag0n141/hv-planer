@@ -457,6 +457,9 @@ export function positionText(d: Device, def: DeviceDef): string {
   return `F${d.field + 1} R${d.row + 1} · ${pos}`;
 }
 
+/** Number with the matching noun: "1 Gerät", "3 Geräte". */
+export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 export function widthText(width: number, def: DeviceDef): string {
   if (usesTE(def)) return `${(width / TE).toLocaleString("de-DE", { maximumFractionDigits: 2 })} TE`;
   return `${width.toLocaleString("de-DE", { maximumFractionDigits: 1 })} mm`;

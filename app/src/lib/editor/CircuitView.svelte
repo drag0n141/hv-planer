@@ -100,8 +100,8 @@
     const i = l.poles.findIndex((p) => p.c === c);
     return SUB_Y[i >= 0 ? i : 0];
   }
-  const cut = (s: string, w: number, size: number) => {
-    const max = Math.max(2, Math.floor(w / (size * 0.54)));
+  const cut = (s: string, w: number, size: number, em = 0.54) => {
+    const max = Math.max(2, Math.floor(w / (size * em)));
     return s.length > max ? s.slice(0, max - 1) + "…" : s;
   };
   const endNames = (c: SheetColumn) => c.ends.filter((e): e is PathNode => !!e);
@@ -147,7 +147,7 @@
     <title>{n.label} · {n.sub}</title>
     <rect width={w} height={BOX_H} rx="1.5" />
     <g transform="translate(1.5 3)">{@render symbol(n.symbol)}</g>
-    <text class="b-name" x="14" y="8">{cut(n.label, w - 15, 3.6)}</text>
+    <text class="b-name" x="14" y="8">{cut(n.label, w - 15, 3.6, 0.64)}</text>
     <text class="b-sub" x="14" y="13.4">{cut(n.sub, w - 15, 3)}</text>
     <text class="b-meta" x="14" y="19">{n.pos}{extra ? ` · ${extra}` : ""}</text>
   </g>

@@ -2,9 +2,19 @@
   import Button from "./Button.svelte";
   import Dialog from "./Dialog.svelte";
   import { feedback } from "./feedback.svelte";
+
+  let host: HTMLDivElement | undefined = $state();
+
+  // Dialogs live in the browser's top layer. Re-opening the popover puts the toasts above them.
+  $effect(() => {
+    const show = feedback.toasts.length > 0;
+    if (!host?.showPopover) return;
+    if (host.matches(":popover-open")) host.hidePopover();
+    if (show) host.showPopover();
+  });
 </script>
 
-<div class="toasts no-print" aria-live="polite">
+<div bind:this={host} class="toasts no-print" popover="manual" aria-live="polite">
   {#each feedback.toasts as t (t.id)}
     <button class="toast {t.kind}" onclick={() => feedback.dismiss(t.id)}>{t.text}</button>
   {/each}
@@ -21,10 +31,14 @@
 <style>
   .toasts {
     position: fixed;
-    left: 50%;
-    bottom: calc(var(--s5) + env(safe-area-inset-bottom));
+    inset: auto auto calc(var(--s5) + env(safe-area-inset-bottom)) 50%;
     z-index: 100;
     display: grid;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: visible;
     gap: var(--s2);
     width: min(100vw - 2 * var(--s4), 420px);
     transform: translateX(-50%);

@@ -1,6 +1,6 @@
 <script lang="ts">
   /** All settings of the open plan and of its view in one place. */
-  import { balancePhases } from "../domain/plan";
+  import { balancePhases, count } from "../domain/plan";
   import Button from "../ui/Button.svelte";
   import Dialog from "../ui/Dialog.svelte";
   import { feedback } from "../ui/feedback.svelte";
@@ -36,7 +36,7 @@
     <section>
       <h3>Dieser Plan</h3>
       <div class="item">
-        <div class="grow"><b>Schrankgröße</b><p class="hint">{board.fields} Felder · {board.rows} Reihen je Feld · {board.te} TE je Reihe</p></div>
+        <div class="grow"><b>Schrankgröße</b><p class="hint">{count(board.fields, "Feld", "Felder")} · {count(board.rows, "Reihe", "Reihen")} je Feld · {board.te} TE je Reihe</p></div>
         {#if edit}<Button label="Ändern …" aria-label="Schrankgröße ändern" onclick={onboard} />{/if}
       </div>
       <div class="item">

@@ -44,7 +44,7 @@
         <dt>Strg+Z / Strg+Y</dt><dd>Rückgängig / Wiederholen</dd>
         <dt>Strg+D</dt><dd>Gerät duplizieren</dd>
         <dt>Entf</dt><dd>Gerät löschen</dd>
-        <dt>← →</dt><dd>Gerät verschieben</dd>
+        <dt>← →</dt><dd>Gerät im Schrank verschieben</dd>
         <dt>Strg+S</dt><dd>Sofort speichern (sonst automatisch)</dd>
         <dt>Esc</dt><dd>Platzieren beenden, Auswahl aufheben</dd>
         <dt>Enter / Leertaste</dt><dd>Gerät, Reihe oder Schaltzeichen aktivieren</dd>

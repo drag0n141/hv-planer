@@ -1,10 +1,15 @@
 <script lang="ts">
   /** Plausibility check of the logical model. */
+  import { count } from "../domain/plan";
   import { checkPlan } from "../domain/reports";
   import { editor } from "./editor.svelte";
 
   let { onopen }: { onopen: (id: string) => void } = $props();
   const issues = $derived(checkPlan(editor.plan, editor.wiring));
+  const summary = $derived.by(() => {
+    const n = (level: "error" | "warn" | "info") => issues.filter((i) => i.level === level).length;
+    return [n("error") && count(n("error"), "Fehler", "Fehler"), n("warn") && count(n("warn"), "Warnung", "Warnungen"), n("info") && count(n("info"), "Hinweis", "Hinweise")].filter(Boolean).join(" · ");
+  });
   const LABEL = { error: "Fehler", warn: "Warnung", info: "Hinweis" } as const;
 </script>
 
@@ -12,7 +17,7 @@
   {#if issues.length === 0}
     <div class="okbox"><b>Keine auffälligen Stellen gefunden.</b></div>
   {:else}
-    <p class="muted">{issues.length} {issues.length === 1 ? "Hinweis" : "Hinweise"}</p>
+    <p class="muted">{summary}</p>
     <ul>
       {#each issues as i}
         <li>
@@ -24,7 +29,7 @@
       {/each}
     </ul>
   {/if}
-  <p class="hint">Der Check bewertet nur das logische Modell: offene Klemmen, ungültige Verweise, ungenutzte Abgänge. Er ist keine Norm-, Selektivitäts- oder Ausführungsprüfung.</p>
+  <p class="hint">Die Prüfung bewertet nur das logische Modell: offene Klemmen, ungültige Verweise, ungenutzte Abgänge. Sie ist keine Norm-, Selektivitäts- oder Ausführungsprüfung.</p>
 </div>
 
 <style>
