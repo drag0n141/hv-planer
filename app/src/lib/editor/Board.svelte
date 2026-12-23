@@ -136,14 +136,20 @@
       if (!d) return;
       const x = railX(d.field) + d.x + d.width / 2;
       const y = railY(d.row) + DEV_H / 2;
-      // On narrow screens the properties sheet covers the lower half: only the top part counts as visible.
-      const visible = sheetCovers() ? 0.36 : 1;
+      // On narrow screens the properties sheet or the device bar covers the lower part: only the rest counts as visible.
+      const visible = !sheetCovers() ? 1 : editor.editing && !editor.sheet ? Math.max(0.36, 1 - BAR_PX / ch) : 0.36;
       const inside = x > vb.x + 10 && x < vb.x + vb.w - 10 && y > vb.y + 10 && y < vb.y + vb.h * visible - 10;
       if (!inside) vb = { ...vb, x: x - vb.w / 2, y: y - (vb.h * visible) / 2 };
     });
   });
 
+  /** Approximate height of the compact device bar in pixels. */
+  const BAR_PX = 120;
   const sheetCovers = () => innerWidth < 700;
+  /** Phones: the device bar returns after a move and must not cover the device. */
+  const keepVisible = () => {
+    if (sheetCovers()) editor.focusTick++;
+  };
 
   // Detail view: show one row filling the screen
   $effect(() => {
@@ -238,6 +244,53 @@
 
   const MOVE_TOLERANCE = 6;
 
+  function endDrag() {
+    cancelAnimationFrame(scrollFrame);
+    scrollFrame = 0;
+    draggingId = null;
+    editor.dragging = false;
+  }
+
+  function dragTo(p: { clientX: number; clientY: number }) {
+    const d = gesture?.deviceId ? w.devices.get(gesture.deviceId) : null;
+    const hit = hitRail(toWorld(p));
+    if (gesture && d && hit) ghost = ghostFor(w.def(d), d.width, hit, gesture.grab, d.id);
+  }
+
+  /** The cabinet scrolls along while a device is held near the edge. */
+  const EDGE = 44;
+  const MAX_SPEED = 480; // Bildschirmpixel je Sekunde
+  let scrollFrame = 0;
+  let dragPoint = { clientX: 0, clientY: 0 };
+
+  function edgeSpeed(p: number, from: number, to: number) {
+    const depth = p < from + EDGE ? p - from - EDGE : p > to - EDGE ? p - to + EDGE : 0;
+    return Math.max(-1, Math.min(1, depth / EDGE)) * MAX_SPEED;
+  }
+  /** Moves towards the cabinet edge, but never beyond it (and never backwards). */
+  function scrolled(pos: number, delta: number, size: number, total: number) {
+    if (delta < 0) return Math.min(pos, Math.max(-MARGIN, pos + delta));
+    return Math.max(pos, Math.min(total + MARGIN - size, pos + delta));
+  }
+  function edgeScroll() {
+    if (scrollFrame) return;
+    let last = performance.now();
+    const step = (now: number) => {
+      scrollFrame = 0;
+      if (gesture?.kind !== "drag") return;
+      const r = svg!.getBoundingClientRect();
+      const sx = edgeSpeed(dragPoint.clientX, r.left, r.right);
+      const sy = edgeSpeed(dragPoint.clientY, r.top, r.bottom);
+      if (!sx && !sy) return;
+      const mm = Math.min(50, Math.max(0, now - last)) / 1000 / scale;
+      last = now;
+      vb = { ...vb, x: scrolled(vb.x, sx * mm, vb.w, totalW), y: scrolled(vb.y, sy * mm, vb.h, totalH) };
+      dragTo(dragPoint);
+      scrollFrame = requestAnimationFrame(step);
+    };
+    scrollFrame = requestAnimationFrame(step);
+  }
+
   function onpointerdown(e: PointerEvent) {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     try {
@@ -251,6 +304,7 @@
       if (gesture?.timer) clearTimeout(gesture.timer);
       gesture = { kind: "pinch", startX: (a.x + b.x) / 2, startY: (a.y + b.y) / 2, vb0: { ...vb }, deviceId: null, action: null, railRow: null, grab: 0, pinch0: Math.hypot(a.x - b.x, a.y - b.y), timer: null };
       ghost = null;
+      endDrag();
       return;
     }
     const target = e.target as Element;
@@ -263,13 +317,15 @@
     const p = toWorld(e);
     gesture = { kind: "pending", startX: e.clientX, startY: e.clientY, vb0: { ...vb }, deviceId, action, railRow, grab: d ? p.x - railX(d.field) - d.x : 0, pinch0: 0, timer: null };
     // Touch: drag a device only after a long press, otherwise the gesture pans the view.
-    if (d && editor.editing && !editor.placing && e.pointerType !== "mouse") {
+    if (d && editor.editing && !editor.placing && !editor.moving && e.pointerType !== "mouse") {
       const g = gesture;
       g.timer = setTimeout(() => {
         if (gesture === g && g.kind === "pending") {
           g.kind = "drag";
           draggingId = d.id;
-          editor.selectDevice(d.id);
+          editor.dragging = true;
+          editor.sheet = false;
+          editor.selectDevice(d.id, { focus: false });
           navigator.vibrate?.(10);
           ghost = { field: d.field, row: d.row, x: d.x, width: d.width, ok: true };
         }
@@ -312,7 +368,7 @@
     if (g.kind === "pending" && Math.hypot(dx, dy) > MOVE_TOLERANCE) {
       if (g.timer) clearTimeout(g.timer);
       const d = g.deviceId ? w.devices.get(g.deviceId) : null;
-      if (d && editor.editing && !editor.placing && e.pointerType === "mouse") {
+      if (d && editor.editing && !editor.placing && !editor.moving && e.pointerType === "mouse") {
         g.kind = "drag";
         draggingId = d.id;
         editor.selectDevice(d.id);
@@ -321,9 +377,9 @@
     if (g.kind === "pan") {
       vb = { ...vb, x: g.vb0.x - dx / scale, y: g.vb0.y - dy / scale };
     } else if (g.kind === "drag" && g.deviceId) {
-      const d = w.devices.get(g.deviceId);
-      const hit = hitRail(toWorld(e));
-      if (d && hit) ghost = ghostFor(w.def(d), d.width, hit, g.grab, d.id);
+      dragTo(e);
+      dragPoint = { clientX: e.clientX, clientY: e.clientY };
+      if (e.pointerType !== "mouse") edgeScroll();
     }
   }
 
@@ -337,12 +393,12 @@
       return;
     }
     gesture = null;
-    draggingId = null;
+    endDrag();
 
     if (g.kind === "drag" && g.deviceId) {
       const gh = ghost;
       ghost = null;
-      if (gh?.ok) editor.move(g.deviceId, gh.field, gh.row, gh.x);
+      if (gh?.ok && editor.move(g.deviceId, gh.field, gh.row, gh.x)) keepVisible();
       return;
     }
     if (g.kind !== "pending") return;
@@ -352,8 +408,15 @@
     const hit = hitRail(toWorld(e));
     if (editor.placing && editor.editing) {
       if (hit?.onRail) {
-        editor.place(hit.field, hit.row, hit.x - defWidthMM(editor.placing) / 2, { select: !sheetCovers() });
+        editor.place(hit.field, hit.row, hit.x - defWidthMM(editor.placing) / 2);
         if (e.pointerType !== "mouse") ghost = null;
+      }
+      return;
+    }
+    if (editor.moving && editor.editing) {
+      if (hit?.onRail) {
+        editor.moveSelectedTo(hit.field, hit.row, hit.x);
+        keepVisible();
       }
       return;
     }
@@ -366,7 +429,7 @@
     pointers.delete(e.pointerId);
     if (gesture?.timer) clearTimeout(gesture.timer);
     gesture = null;
-    draggingId = null;
+    endDrag();
     ghost = null;
   }
 
@@ -403,6 +466,7 @@
     node.addEventListener("wheel", onwheel, { passive: false });
     return {
       destroy() {
+        endDrag();
         node.removeEventListener("pointerdown", onpointerdown);
         node.removeEventListener("pointermove", onpointermove);
         node.removeEventListener("pointerup", onpointerup);
@@ -415,7 +479,8 @@
 
   function railKey(e: KeyboardEvent, field: number, row: number) {
     activate(e, () => {
-      if (editor.placing && editor.editing) editor.place(field, row, 0, { select: !sheetCovers() });
+      if (editor.placing && editor.editing) editor.place(field, row, 0);
+      else if (editor.moving && editor.editing) editor.moveSelectedTo(field, row, 0);
       else editor.select({ kind: "rail", field, row });
     });
   }
@@ -503,7 +568,7 @@
     return out;
   });
 
-  const cursor = $derived(editor.placing && editor.editing ? "copy" : "grab");
+  const cursor = $derived(editor.placing && editor.editing ? "copy" : editor.moving && editor.editing ? "move" : "grab");
   const edit = $derived(editor.editing && editor.canEdit);
   const BUSBAR_TEXT = { none: "keine", "1P": "1-phasig", "3P": "3-phasig" } as const;
 </script>
@@ -527,7 +592,7 @@
           rx="2"
           role="button"
           tabindex="0"
-          aria-label={`Feld ${rail.f + 1}, Reihe ${rail.r + 1} ${editor.placing && edit ? "belegen" : "auswählen"}`}
+          aria-label={`Feld ${rail.f + 1}, Reihe ${rail.r + 1} ${(editor.placing || editor.moving) && edit ? "belegen" : "auswählen"}`}
           onkeydown={(e) => railKey(e, rail.f, rail.r)}
         />
         <text class="row-title" x={rail.x} y={rail.y - 8}>Reihe {rail.r + 1}</text>
