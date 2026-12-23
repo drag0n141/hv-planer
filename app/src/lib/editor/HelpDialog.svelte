@@ -22,7 +22,7 @@
         <li>Unter <b>Einstellungen → Schrankgröße</b> Felder, Reihen und TE je Reihe festlegen.</li>
         <li>Gerät in der Palette wählen und auf eine Reihe klicken. TE-Geräte rasten auf ganze TE, Reihenklemmen auf 0,1 mm und an Nachbarkanten. Ist die Stelle belegt, rücken die Geräte rechts davon nach.</li>
         <li>Gerät anklicken, um Bezeichnung, technische Angabe, Status (Bestand/Neu), Breite (TE in halben Schritten oder mm), Phase und RCD-Gruppe zu ändern. Die Bezeichnung lässt sich auch direkt in der Liste eintragen.</li>
-        <li>Verschieben: mit der Maus ziehen, am Touchscreen lange drücken und ziehen; am Rand scrollt der Schrank mit. Am Handy und Tablet geht es auch per Antippen: Gerät wählen, <b>Verschieben</b> und dann die neue Position antippen. Die Pfeiltasten rücken um einen Rasterschritt.</li>
+        <li>Verschieben: mit der Maus ziehen, am Touchscreen lange drücken und ziehen; am Rand scrollt der Schrank mit. Am Handy und Tablet geht es auch per Antippen: Gerät wählen, <b>Verschieben</b> und dann die neue Position antippen. Bei mehreren Feldern wechselst du am Handy mit einem Wisch oder den Feldknöpfen über dem Schrank; beim Ziehen hältst du das Gerät kurz an den Seitenrand oder auf einen Feldknopf. Die Pfeiltasten rücken um einen Rasterschritt.</li>
       </ol>
     </section>
     <section>

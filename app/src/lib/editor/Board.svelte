@@ -73,6 +73,7 @@
   });
 
   function fit() {
+    stopSlide();
     const w0 = totalW + 2 * MARGIN;
     const h0 = totalH + 2 * MARGIN;
     const aspect = cw / Math.max(1, ch);
@@ -95,7 +96,71 @@
     }
   }
 
+  // ---------- Field by field (phones) ----------
+  /** Visible width that shows one field, in mm. */
+  const pageW = $derived(Math.max(fieldW + 2 * MARGIN, cw / 1.6));
+  /** Phones with a cabinet wider than one page: fields are paged instead of scrolled freely. */
+  const paging = $derived(cw < 700 && plan.board.fields > 1 && totalW + 2 * MARGIN > pageW + 1);
+  /** Zoomed to about one field; closer or wider views scroll freely. */
+  const paged = $derived(paging && vb.w > pageW * 0.9 && vb.w < pageW * 1.25);
+  const pageX = (f: number, width = pageW) => Math.min(Math.max(-MARGIN, totalW + MARGIN - width), Math.max(-MARGIN, fieldX(f) + (fieldW - width) / 2));
+  function nearestField(x: number) {
+    let best = 0;
+    for (let f = 1; f < plan.board.fields; f++) if (Math.abs(pageX(f) - x) < Math.abs(pageX(best) - x)) best = f;
+    return best;
+  }
+  /** Field shown at the moment; while sliding already the destination. */
+  let slideTo = $state<number | null>(null);
+  const currentField = $derived(paged ? (slideTo ?? nearestField(vb.x)) : -1);
+
+  /** Room below the last row, so that it can be scrolled clear of the buttons and the device bar. */
+  const bottomRoom = () => (cw < 700 ? BAR_PX / scale : 0);
+  /** Keeps the cabinet in view; from extends the range so that a view already outside does not jump. */
+  function bounded(v: typeof vb, from?: typeof vb): typeof vb {
+    const limit = (pos: number, start: number | undefined, end: number, room: number) =>
+      Math.min(Math.max(-MARGIN, end + room, start ?? -MARGIN), Math.max(Math.min(-MARGIN, end, start ?? -MARGIN), pos));
+    return { ...v, x: limit(v.x, from?.x, totalW + MARGIN - v.w, 0), y: limit(v.y, from?.y, totalH + MARGIN - v.h, bottomRoom()) };
+  }
+
+  let slideFrame = 0;
+  let slideEnd: typeof vb | null = null;
+  function stopSlide() {
+    cancelAnimationFrame(slideFrame);
+    slideFrame = 0;
+    slideTo = null;
+    slideEnd = null;
+  }
+  function slide(target: typeof vb, field: number | null = null) {
+    stopSlide();
+    const from = { ...vb };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      vb = target;
+      return;
+    }
+    slideTo = field;
+    slideEnd = target;
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, now - t0) / 200);
+      const k = 1 - (1 - t) ** 3;
+      const mix = (a: number, b: number) => a + (b - a) * k;
+      vb = { x: mix(from.x, target.x), y: mix(from.y, target.y), w: mix(from.w, target.w), h: mix(from.h, target.h) };
+      if (gesture?.kind === "drag") dragTo(dragPoint);
+      if (t < 1) slideFrame = requestAnimationFrame(step);
+      else stopSlide();
+    };
+    slideFrame = requestAnimationFrame(step);
+  }
+
+  /** Shows a field over the full width; the rows stay at the same height. */
+  function showField(field: number, y = vb.y) {
+    const f = Math.min(plan.board.fields - 1, Math.max(0, field));
+    const target = { x: pageX(f), y, w: pageW, h: (pageW * ch) / cw };
+    slide({ ...target, y: bounded(target).y }, f);
+  }
+
   function zoomAt(factor: number, cx = cw / 2, cy = ch / 2) {
+    stopSlide();
     const minW = 60;
     const maxW = Math.max(totalW, totalH * (cw / ch)) * 2.5;
     const nw = Math.min(maxW, Math.max(minW, vb.w / factor));
@@ -120,9 +185,14 @@
       if (first) {
         fitted = true;
         if (!restoreView()) initialFit();
+        else if (paged) vb = { ...vb, x: pageX(nearestField(vb.x), vb.w) };
       } else {
         const shrunk = height < ch0;
+        const pending = slideEnd;
+        const field = slideTo;
+        stopSlide();
         vb = { x: vb.x, y: vb.y, w: width / keepScale, h: height / keepScale };
+        if (pending) slide({ ...pending, h: (pending.w * height) / width }, field);
         // The detail view opened below and took room: do not let it push the device under the bar.
         if (shrunk && sheetCovers() && editor.selectedDevice) reveal();
       }
@@ -144,6 +214,11 @@
     const x = railX(d.field) + d.x + d.width / 2;
     const y = railY(d.row) + DEV_H / 2;
     const { w: fw, h: fh } = uncovered();
+    if (paged) {
+      const seen = y > vb.y + 10 && y < vb.y + vb.h * fh - 10;
+      if (!seen || currentField !== d.field) showField(d.field, seen ? vb.y : y - (vb.h * fh) / 2);
+      return;
+    }
     const inside = x > vb.x + 10 && x < vb.x + vb.w * fw - 10 && y > vb.y + 10 && y < vb.y + vb.h * fh - 10;
     if (inside) return;
     if (editor.sheet && besideSheet()) {
@@ -179,7 +254,9 @@
   function uncovered(): { w: number; h: number } {
     if (!sheetCovers()) return { w: 1, h: 1 };
     if (editor.editing && !editor.sheet) return { w: 1, h: Math.max(0.36, 1 - BAR_PX / ch) };
-    return innerWidth < 700 ? { w: 1, h: 0.36 } : { w: Math.max(0.36, 1 - PANEL_PX / cw), h: 1 };
+    // Phones: the sheet takes the lower 62 % of the screen.
+    const free = innerHeight * 0.38 - (host?.getBoundingClientRect().top ?? 0);
+    return innerWidth < 700 ? { w: 1, h: Math.min(1, Math.max(0.12, free / ch)) } : { w: Math.max(0.36, 1 - PANEL_PX / cw), h: 1 };
   }
   /** Phones and tablets: the device bar returns after a move and must not cover the device. */
   const keepVisible = () => {
@@ -193,6 +270,7 @@
     untrack(() => {
       const vw = railW + LABEL_W + 2 * PAD;
       const vh = vw / (cw / Math.max(1, ch));
+      stopSlide();
       vb = { x: fieldX(z.field), y: railY(z.row) + (DEV_H + BAR_H) / 2 - vh / 2, w: vw, h: vh };
       editor.railZoom = null;
     });
@@ -274,6 +352,8 @@
     railRow: { field: number; row: number } | null;
     grab: number;
     pinch0: number;
+    /** Paged fields scroll in one direction at a time. */
+    axis?: "x" | "y";
     timer: ReturnType<typeof setTimeout> | null;
   } = null;
 
@@ -307,19 +387,48 @@
     if (delta < 0) return Math.min(pos, Math.max(-MARGIN, pos + delta));
     return Math.max(pos, Math.min(total + MARGIN - size, pos + delta));
   }
+  /** Paged fields: field to show next while a device is held at the side or over a field button. */
+  const SIDE = 24;
+  function dragField(): number | null {
+    const tab = document.elementFromPoint(dragPoint.clientX, dragPoint.clientY)?.closest<HTMLElement>("[data-show-field]");
+    if (tab) return Number(tab.dataset.showField);
+    if (!paged) return null;
+    const r = svg!.getBoundingClientRect();
+    const f = currentField + (dragPoint.clientX < r.left + SIDE ? -1 : dragPoint.clientX > r.right - SIDE ? 1 : 0);
+    return f < 0 || f >= plan.board.fields ? null : f;
+  }
   function edgeScroll() {
     if (scrollFrame) return;
     let last = performance.now();
+    let waiting: number | null = null;
+    let since = 0;
+    let turned = false;
     const step = (now: number) => {
       scrollFrame = 0;
       if (gesture?.kind !== "drag") return;
       const r = svg!.getBoundingClientRect();
-      const sx = edgeSpeed(dragPoint.clientX, r.left, r.right);
-      const sy = edgeSpeed(dragPoint.clientY, r.top, r.bottom);
-      if (!sx && !sy) return;
+      const field = paging ? dragField() : null;
+      const turning = field != null && field !== currentField;
+      if (!turning) {
+        waiting = null;
+        turned = false;
+      } else if (slideTo != null) waiting = null;
+      else if (waiting !== field) {
+        waiting = field;
+        since = now;
+      } else if (now - since > (turned ? 800 : 400)) {
+        // Hold on longer for every further field, so that there is time to let go of the edge.
+        waiting = null;
+        turned = true;
+        showField(field);
+      }
+      const sx = paged ? 0 : edgeSpeed(dragPoint.clientX, r.left, r.right);
+      // Above the cabinet are the field buttons: do not scroll while aiming at them.
+      const sy = slideTo != null || (paging && dragPoint.clientY < r.top) ? 0 : edgeSpeed(dragPoint.clientY, r.top, r.bottom);
+      if (!sx && !sy && !turning && slideTo == null) return;
       const mm = Math.min(50, Math.max(0, now - last)) / 1000 / scale;
       last = now;
-      vb = { ...vb, x: scrolled(vb.x, sx * mm, vb.w, totalW), y: scrolled(vb.y, sy * mm, vb.h, totalH) };
+      if (sx || sy) vb = { ...vb, x: scrolled(vb.x, sx * mm, vb.w, totalW), y: scrolled(vb.y, sy * mm, vb.h, totalH) };
       dragTo(dragPoint);
       scrollFrame = requestAnimationFrame(step);
     };
@@ -328,6 +437,7 @@
 
   function onpointerdown(e: PointerEvent) {
     if (e.button !== 0 && e.pointerType === "mouse") return;
+    stopSlide();
     try {
       svg!.setPointerCapture(e.pointerId);
     } catch {
@@ -407,10 +517,14 @@
         g.kind = "drag";
         draggingId = d.id;
         editor.selectDevice(d.id);
-      } else g.kind = "pan";
+      } else {
+        g.kind = "pan";
+        if (paged && e.pointerType !== "mouse") g.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      }
     }
     if (g.kind === "pan") {
-      vb = { ...vb, x: g.vb0.x - dx / scale, y: g.vb0.y - dy / scale };
+      const next = { ...vb, x: g.vb0.x - (g.axis === "y" ? 0 : dx / scale), y: g.vb0.y - (g.axis === "x" ? 0 : dy / scale) };
+      vb = e.pointerType === "mouse" ? next : bounded(next, g.vb0);
     } else if (g.kind === "drag" && g.deviceId) {
       dragTo(e);
       dragPoint = { clientX: e.clientX, clientY: e.clientY };
@@ -424,11 +538,23 @@
     if (!g) return;
     if (g.timer) clearTimeout(g.timer);
     if (g.kind === "pinch") {
-      if (pointers.size < 2) gesture = null;
+      if (pointers.size < 2) {
+        gesture = null;
+        if (paged) showField(nearestField(vb.x));
+        else slide(bounded(vb));
+      }
       return;
     }
     gesture = null;
     endDrag();
+
+    if (g.kind === "pan" && paged && e.pointerType !== "mouse") {
+      // A short swipe is enough for the next field.
+      const dx = e.clientX - g.startX;
+      const from = nearestField(g.vb0.x);
+      showField(g.axis === "x" && Math.abs(dx) > 40 ? from - Math.sign(dx) : nearestField(vb.x));
+      return;
+    }
 
     if (g.kind === "drag" && g.deviceId) {
       const gh = ghost;
@@ -470,6 +596,7 @@
 
   function onwheel(e: WheelEvent) {
     e.preventDefault();
+    stopSlide();
     const r = svg!.getBoundingClientRect();
     if (e.ctrlKey || e.metaKey) {
       zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
@@ -492,7 +619,13 @@
     if (!gesture) ghost = null;
   }
 
+  /** The board handles all touches itself: without this the browser may swallow the first tap after a swipe. */
+  function ontouchmove(e: TouchEvent) {
+    if (e.cancelable) e.preventDefault();
+  }
+
   function gestures(node: SVGSVGElement) {
+    node.addEventListener("touchmove", ontouchmove, { passive: false });
     node.addEventListener("pointerdown", onpointerdown);
     node.addEventListener("pointermove", onpointermove);
     node.addEventListener("pointerup", onpointerup);
@@ -502,6 +635,8 @@
     return {
       destroy() {
         endDrag();
+        stopSlide();
+        node.removeEventListener("touchmove", ontouchmove);
         node.removeEventListener("pointerdown", onpointerdown);
         node.removeEventListener("pointermove", onpointermove);
         node.removeEventListener("pointerup", onpointerup);
@@ -635,6 +770,14 @@
   </g>
 {/snippet}
 
+<div class="layout">
+{#if paging}
+  <nav class="fields no-print" aria-label="Felder">
+    {#each { length: plan.board.fields } as _, f}
+      <button class:on={currentField === f} data-show-field={f} aria-current={currentField === f ? "true" : undefined} aria-label={`Feld ${f + 1} zeigen`} onclick={() => showField(f)}>{plan.board.fields > 4 ? "" : "Feld "}{f + 1}</button>
+    {/each}
+  </nav>
+{/if}
 <div class="board" bind:this={host}>
   <svg bind:this={svg} {viewBox} role="group" aria-label="Schrankansicht" style:cursor use:gestures>
     {#each { length: plan.board.fields } as _, f}
@@ -738,12 +881,45 @@
     <Button icon="fit" iconOnly label="Ganzen Schrank zeigen" onclick={fit} />
   </div>
 </div>
+</div>
 
 <style>
+  .layout {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+  .fields {
+    display: flex;
+    flex: none;
+    gap: var(--s1);
+    padding: var(--s1) var(--s2);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  .fields button {
+    flex: 1;
+    min-width: 0;
+    min-height: 36px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .fields button.on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
   .board {
     position: relative;
+    flex: 1;
     width: 100%;
-    height: 100%;
     min-height: 0;
     background: var(--board-bg);
     overflow: hidden;
@@ -951,6 +1127,10 @@
   }
 
   @media print {
+    .layout {
+      display: block;
+      height: auto;
+    }
     .board {
       height: auto;
       overflow: visible;
