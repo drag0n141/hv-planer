@@ -10,6 +10,7 @@
   import CheckView from "../lib/editor/CheckView.svelte";
   import CircuitView from "../lib/editor/CircuitView.svelte";
   import { editor, type View } from "../lib/editor/editor.svelte";
+  import DeviceBar from "../lib/editor/DeviceBar.svelte";
   import ExportDialog from "../lib/editor/ExportDialog.svelte";
   import HelpDialog from "../lib/editor/HelpDialog.svelte";
   import HistoryDialog from "../lib/editor/HistoryDialog.svelte";
@@ -57,7 +58,10 @@
 
   // The catalog may change while an area covers the plan: do not keep an old definition ready to place.
   $effect(() => {
-    if (app.route.name !== "plan") editor.placing = null;
+    if (app.route.name !== "plan") {
+      editor.placing = null;
+      editor.moving = false;
+    }
   });
 
   const VIEWS: { id: View; label: string }[] = [
@@ -72,6 +76,8 @@
   const errors = $derived(status === "ready" ? checkPlan(editor.plan, editor.wiring).filter((i) => i.level === "error").length : 0);
   const edit = $derived(editor.editing && editor.canEdit);
   const hasSelection = $derived(editor.selection != null);
+  /** Phones: a device selected in the cabinet shows the compact bar until its properties are opened. */
+  const compact = $derived(edit && editor.view === "board" && editor.selectedDevice != null && !editor.sheet);
 
   const SAVE_TEXT = { saved: "Gespeichert", dirty: "Ungespeichert", saving: "Speichert …", error: "Nicht gespeichert", conflict: "Konflikt" } as const;
 
@@ -125,6 +131,7 @@
     if (e.key === "Escape") {
       if (paletteOpen) paletteOpen = false;
       else if (editor.placing) editor.placing = null;
+      else if (editor.moving) editor.moving = false;
       else editor.select(null);
       return;
     }
@@ -182,7 +189,7 @@
         <Button chrome icon="redo" iconOnly label="Wiederholen (Strg+Y)" disabled={!editor.canRedo} onclick={() => editor.redo()} />
       {/if}
       {#if editor.canEdit}
-        <Button chrome icon="edit" aria-label="Bearbeiten" title="Zwischen Ansehen und Bearbeiten wechseln" active={editor.editing} onclick={() => { editor.editing = !editor.editing; editor.placing = null; paletteOpen = false; }}>
+        <Button chrome icon="edit" aria-label="Bearbeiten" title="Zwischen Ansehen und Bearbeiten wechseln" active={editor.editing} onclick={() => { editor.editing = !editor.editing; editor.placing = null; editor.moving = false; paletteOpen = false; }}>
           <span class="wide-only">Bearbeiten</span>
         </Button>
       {/if}
@@ -267,8 +274,14 @@
                   <span class="grow"><b>{editor.placing.label}</b> setzen: Position in einer Reihe wählen. Belegte Geräte rücken bei Bedarf nach rechts.</span>
                   <Button label="Fertig" onclick={() => (editor.placing = null)} />
                 </div>
-              {:else if edit}
-                <div class="fab no-print"><Button variant="primary" icon="plus" label="Gerät" onclick={() => (paletteOpen = true)} /></div>
+              {:else if edit && editor.moving}
+                <div class="placing no-print">
+                  <span class="grow"><b>{editor.selectedDevice?.label || "Gerät"}</b> verschieben: neue Position in einer Reihe antippen.</span>
+                  <Button label="Abbrechen" onclick={() => (editor.moving = false)} />
+                </div>
+              {:else if edit && !editor.dragging}
+                {#if compact && editor.selectedDevice}<DeviceBar device={editor.selectedDevice} />{/if}
+                <div class="fab no-print" class:compact><Button variant="primary" icon="plus" label="Gerät" onclick={() => (paletteOpen = true)} /></div>
               {/if}
             </div>
             {#if edit && editor.showDetail}<RailDetail />{/if}
@@ -286,7 +299,7 @@
         </div>
       </section>
 
-      <aside class="right card no-print" class:open={hasSelection}>
+      <aside class="right card no-print" class:open={hasSelection} class:compact class:dragging={editor.dragging}>
         <div class="sheet-close"><Button variant="ghost" icon="close" iconOnly label="Schließen" onclick={() => editor.select(null)} /></div>
         <Inspector onboard={() => (dialog = "board")} />
       </aside>
@@ -546,6 +559,12 @@
     padding-right: 52px;
   }
 
+  @media (max-width: 1099px) {
+    .right.dragging {
+      display: none;
+    }
+  }
+
   /* Tablet: properties as a floating column on the right */
   @media (min-width: 700px) {
     .right {
@@ -570,6 +589,11 @@
     }
   }
   @media (max-width: 699px) {
+    .right.compact,
+    .fab.compact,
+    .board-wrap:has(.fab.compact) :global(.zoom) {
+      display: none;
+    }
     .save:not(.readonly) span {
       display: none;
     }
