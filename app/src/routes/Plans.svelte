@@ -5,7 +5,9 @@
   import { loadPlanData } from "../lib/domain/legacy";
   import { emptyPlan } from "../lib/domain/types";
   import ShareDialog from "../lib/editor/ShareDialog.svelte";
+  import AppNav from "../lib/AppNav.svelte";
   import Button from "../lib/ui/Button.svelte";
+  import Menu from "../lib/ui/Menu.svelte";
   import { feedback } from "../lib/ui/feedback.svelte";
   import { importAsCopy } from "./plans";
 
@@ -67,8 +69,10 @@
   <header class="top">
     <h1 class="grow truncate">HV-Planer</h1>
     <span class="user truncate">{app.me?.name}</span>
-    {#each app.areas as a (a.name)}<Button chrome icon={a.icon} label={a.label} onclick={() => app.openArea(a)} />{/each}
-    <Button chrome icon="logout" iconOnly label="Abmelden" onclick={() => app.logout()} />
+    <div class="quick">
+      {#each app.areas as a (a.name)}<Button chrome icon={a.icon} label={a.label} onclick={() => app.openArea(a)} />{/each}
+    </div>
+    <Menu>{#snippet children(run)}<AppNav {run} />{/snippet}</Menu>
   </header>
 
   <main>
@@ -134,6 +138,10 @@
     font-size: var(--fs-sm);
     color: var(--chrome-text-2);
   }
+  .quick {
+    display: flex;
+    gap: var(--s2);
+  }
   main {
     display: grid;
     gap: var(--s4);
@@ -184,15 +192,8 @@
     text-align: center;
   }
   @media (max-width: 560px) {
-    .top h1 {
-      font-size: var(--fs-lg);
-    }
-    .user,
-    .top :global(.btn:not(.icon-only) svg) {
+    .quick {
       display: none;
-    }
-    .top :global(.btn:not(.icon-only)) {
-      padding: 0 var(--s2);
     }
   }
 </style>

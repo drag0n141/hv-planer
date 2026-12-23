@@ -1,5 +1,7 @@
 <script lang="ts">
   import { app } from "./lib/app.svelte";
+  import AboutDialog from "./lib/editor/AboutDialog.svelte";
+  import HelpDialog from "./lib/editor/HelpDialog.svelte";
   import Button from "./lib/ui/Button.svelte";
   import FeedbackHost from "./lib/ui/FeedbackHost.svelte";
   import Admin from "./routes/Admin.svelte";
@@ -51,6 +53,8 @@
   {/if}
 {/if}
 
+<HelpDialog open={app.info === "help"} onclose={() => (app.info = null)} />
+<AboutDialog open={app.info === "about"} onclose={() => (app.info = null)} />
 <FeedbackHost />
 
 <style>

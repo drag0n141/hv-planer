@@ -98,7 +98,7 @@
 </script>
 
 {#if target}
-  <section class="detail no-print" aria-label="Detailansicht Hutschiene">
+  <section class="detail no-print" class:covered={editor.sheet || !editor.selectedDevice} aria-label="Detailansicht Hutschiene">
     <header>
       <h3 class="grow">Detailansicht · Feld {target.field + 1} · Reihe {target.row + 1}</h3>
       <Button variant="ghost" icon="close" iconOnly label="Detailansicht ausblenden" onclick={() => editor.setShowDetail(false)} />
@@ -215,6 +215,12 @@
   }
   g .t2[transform] {
     text-anchor: start;
+  }
+  /* Tablets: the opened properties would lie on top of it */
+  @media (max-width: 1099px) {
+    .covered {
+      display: none;
+    }
   }
   /* On phones zooming the cabinet replaces the detail view */
   @media (max-width: 699px), (max-height: 520px) {
