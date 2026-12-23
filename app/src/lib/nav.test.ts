@@ -9,6 +9,7 @@ describe("parseRoute", () => {
   });
   it("keeps the plan when an area is opened from it", () => {
     expect(parseRoute("/p/12/admin")).toEqual({ name: "admin", plan: 12 });
+    expect(parseRoute("/p/12/admin/users")).toEqual({ name: "users", plan: 12 });
   });
   it("rejects unknown paths", () => {
     for (const p of ["/p", "/p/x", "/p/12/x", "/admin/x", "/x"]) expect(parseRoute(p)).toEqual({ name: "notfound" });

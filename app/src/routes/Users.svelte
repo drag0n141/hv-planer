@@ -1,9 +1,11 @@
 <script lang="ts">
   /** User management (admins only): who uses the app, roles, blocking, plans per user. */
   import { api, formatDate, type Account, type OwnedPlan } from "../lib/api";
+  import AppNav from "../lib/AppNav.svelte";
   import { app } from "../lib/app.svelte";
   import Button from "../lib/ui/Button.svelte";
   import Dialog from "../lib/ui/Dialog.svelte";
+  import Menu from "../lib/ui/Menu.svelte";
   import { feedback } from "../lib/ui/feedback.svelte";
 
   let users = $state<Account[] | null>(null);
@@ -83,8 +85,9 @@
 
 <div class="page">
   <header class="top">
-    <Button chrome icon="back" iconOnly label="Zur Planliste" onclick={() => app.go("/")} />
+    <Button chrome icon="back" title={app.planId == null ? "Zur Planliste" : "Zurück zum Plan"} label={app.planId == null ? "Pläne" : "Zum Plan"} onclick={() => app.closeArea()} />
     <h1 class="grow truncate">Benutzer</h1>
+    <Menu>{#snippet children(run)}<AppNav {run} />{/snippet}</Menu>
   </header>
 
   {#if !app.me?.admin}

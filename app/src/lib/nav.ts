@@ -5,7 +5,10 @@ import type { IconName } from "./ui/Icon.svelte";
  * Areas outside a single plan. Each one is reachable as `<path>` and, without closing
  * the open plan, as `/p/<id><path>`. A new area needs an entry here and a page in App.svelte.
  */
-export const AREAS = [{ name: "admin", path: "/admin", label: "Gerätekatalog", icon: "grid", adminOnly: true }] as const satisfies readonly {
+export const AREAS = [
+  { name: "admin", path: "/admin", label: "Gerätekatalog", icon: "grid", adminOnly: true },
+  { name: "users", path: "/admin/users", label: "Benutzer", icon: "users", adminOnly: true },
+] as const satisfies readonly {
   name: string;
   path: string;
   label: string;
