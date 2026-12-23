@@ -36,7 +36,7 @@ export function createApp(config, log = console) {
     }
   });
 
-  const { requireAuth } = setupAuth(app, config, log);
+  const { requireAuth } = setupAuth(app, config, db, log);
 
   // Everything else requires a session
   app.use(requireAuth);
