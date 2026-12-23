@@ -116,7 +116,7 @@ the same way. Device types that the new catalog does not know are kept as placeh
 
 ## Login flow
 
-1. `/login` starts `GET /api/auth/oidc/initiate` and redirects to the provider (Authorization Code + PKCE S256,
+1. `/login` shows the login page; its button starts `GET /api/auth/oidc/initiate`, which redirects to the provider (Authorization Code + PKCE S256,
    state, nonce). State and PKCE verifier are kept server-side in memory; a short-lived cookie additionally
    binds the flow to the browser that started it.
 2. The provider calls `GET /api/auth/oidc/callback`. The server redeems the code.

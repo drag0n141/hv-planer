@@ -3,6 +3,7 @@
   import { app } from "../app.svelte";
   import { widthText } from "../domain/plan";
   import { defWidthMM, type CatalogEntry } from "../domain/types";
+  import Button from "../ui/Button.svelte";
   import { editor } from "./editor.svelte";
 
   let { onpick }: { onpick?: () => void } = $props();
@@ -46,6 +47,9 @@
       <p class="empty">Kein Gerät gefunden.</p>
     {/each}
   </div>
+  {#each app.areas.filter((a) => a.name === "admin") as a (a.name)}
+    <div class="manage"><Button variant="ghost" icon="settings" label="Katalog verwalten" onclick={() => app.openArea(a)} /></div>
+  {/each}
 </div>
 
 <style>
@@ -87,6 +91,12 @@
   .seg button.on {
     background: var(--accent);
     color: var(--on-accent);
+  }
+  .manage {
+    display: grid;
+    padding: var(--s1);
+    padding-bottom: max(var(--s1), env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
   }
   .list {
     flex: 1;
