@@ -570,8 +570,33 @@
 
   const cursor = $derived(editor.placing && editor.editing ? "copy" : editor.moving && editor.editing ? "move" : "grab");
   const edit = $derived(editor.editing && editor.canEdit);
+  /** The row arrows sit flush with the right end of the rail. */
+  const moveX = $derived(railW - 26);
+  /** Very narrow boards: shorter busbar button so that the arrows still fit beside it. */
+  const compact = $derived(railW < 136);
+  const busbarW = $derived(compact ? 30 : 56);
   const BUSBAR_TEXT = { none: "keine", "1P": "1-phasig", "3P": "3-phasig" } as const;
 </script>
+
+{#snippet moveChip(rail: { f: number; r: number; x: number; y: number }, name: "up" | "down", enabled: boolean)}
+  {@const label = name === "up" ? "Reihe nach oben" : "Reihe nach unten"}
+  <!-- At the first and last row the unusable arrow stays visible but dimmed, so the pair lines up in every row. -->
+  <g
+    class="chip no-print"
+    class:disabled={!enabled}
+    data-action={enabled ? name : undefined}
+    transform="translate({rail.x + moveX + (name === "up" ? 0 : 14)} {rail.y - 16})"
+    role="button"
+    tabindex={enabled ? 0 : -1}
+    aria-label={label}
+    aria-disabled={!enabled}
+    onkeydown={(e) => enabled && actionKey(e, { name, field: rail.f, row: rail.r })}
+  >
+    <title>{label}</title>
+    <rect width="12" height="12" rx="2" />
+    <path d={name === "up" ? "M3.5 7.3 6 4.8 8.5 7.3" : "M3.5 4.8 6 7.3 8.5 4.8"} />
+  </g>
+{/snippet}
 
 <div class="board" bind:this={host}>
   <svg bind:this={svg} {viewBox} role="group" aria-label="Schrankansicht" style:cursor use:gestures>
@@ -596,34 +621,22 @@
           onkeydown={(e) => railKey(e, rail.f, rail.r)}
         />
         <text class="row-title" x={rail.x} y={rail.y - 8}>Reihe {rail.r + 1}</text>
-        {#if !edit || railW >= 190}<text class="row-usage" x={rail.x + railW} y={rail.y - 8}>{rail.usage}</text>{/if}
+        {#if !edit || railW >= 190}<text class="row-usage" x={rail.x + (edit ? moveX - 5 : railW)} y={rail.y - 8}>{rail.usage}</text>{/if}
         {#if edit}
           <g class="chip no-print" data-action="busbar" transform="translate({rail.x + 32} {rail.y - 16})" role="button" tabindex="0" aria-label="Stromschiene umschalten" onkeydown={(e) => actionKey(e, { name: "busbar", field: rail.f, row: rail.r })}>
             <title>Stromschiene umschalten: keine → 1-phasig → 3-phasig</title>
-            <rect width="56" height="12" rx="2" />
-            <text x="28" y="8.3">Schiene: {BUSBAR_TEXT[rail.cfg.busbar]}</text>
+            <rect width={busbarW} height="12" rx="2" />
+            <text x={busbarW / 2} y="8.3">{compact ? "" : "Schiene: "}{BUSBAR_TEXT[rail.cfg.busbar]}</text>
           </g>
           {#if rail.cfg.busbar !== "none"}
-            <g class="chip no-print" data-action="start" transform="translate({rail.x + 91} {rail.y - 16})" role="button" tabindex="0" aria-label={(rail.cfg.busbar === "1P" ? "Phase" : "Startphase") + " der Schiene wechseln"} onkeydown={(e) => actionKey(e, { name: "start", field: rail.f, row: rail.r })}>
+            <g class="chip no-print" data-action="start" transform="translate({rail.x + 35 + busbarW} {rail.y - 16})" role="button" tabindex="0" aria-label={(rail.cfg.busbar === "1P" ? "Phase" : "Startphase") + " der Schiene wechseln"} onkeydown={(e) => actionKey(e, { name: "start", field: rail.f, row: rail.r })}>
               <title>{rail.cfg.busbar === "1P" ? "Phase" : "Startphase"} der Schiene wechseln</title>
               <rect width="16" height="12" rx="2" />
               <text x="8" y="8.3">{rail.cfg.start}</text>
             </g>
           {/if}
-          {#if rail.r > 0}
-            <g class="chip no-print" data-action="up" transform="translate({rail.x + 110} {rail.y - 16})" role="button" tabindex="0" aria-label="Reihe nach oben" onkeydown={(e) => actionKey(e, { name: "up", field: rail.f, row: rail.r })}>
-              <title>Reihe nach oben</title>
-              <rect width="12" height="12" rx="2" />
-              <text x="6" y="8.6">↑</text>
-            </g>
-          {/if}
-          {#if rail.r < plan.board.rows - 1}
-            <g class="chip no-print" data-action="down" transform="translate({rail.x + 125} {rail.y - 16})" role="button" tabindex="0" aria-label="Reihe nach unten" onkeydown={(e) => actionKey(e, { name: "down", field: rail.f, row: rail.r })}>
-              <title>Reihe nach unten</title>
-              <rect width="12" height="12" rx="2" />
-              <text x="6" y="8.6">↓</text>
-            </g>
-          {/if}
+          {@render moveChip(rail, "up", rail.r > 0)}
+          {@render moveChip(rail, "down", rail.r < plan.board.rows - 1)}
         {:else if rail.cfg.busbar !== "none"}
           <text class="row-info" x={rail.x + 32} y={rail.y - 8}>Schiene {BUSBAR_TEXT[rail.cfg.busbar]} ab {rail.cfg.start}</text>
         {/if}
@@ -771,6 +784,18 @@
   }
   .chip:focus-visible {
     outline: none;
+  }
+  .chip path {
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 1;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+  .chip.disabled {
+    opacity: 0.35;
+    pointer-events: none;
   }
   .chip text {
     font-size: 5.6px;
