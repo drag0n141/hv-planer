@@ -72,7 +72,10 @@
   <header class="top">
     <h1 class="grow truncate">HV-Planer</h1>
     <span class="user truncate">{app.me?.name}</span>
-    {#if app.me?.admin}<Button chrome icon="grid" label="Gerätekatalog" onclick={() => app.go("/admin")} />{/if}
+    {#if app.me?.admin}
+      <Button chrome icon="users" label="Benutzer" onclick={() => app.go("/admin/users")} />
+      <Button chrome icon="grid" label="Gerätekatalog" onclick={() => app.go("/admin")} />
+    {/if}
     <Button chrome icon="logout" iconOnly label="Abmelden" onclick={logout} />
   </header>
 
@@ -189,6 +192,12 @@
     text-align: center;
   }
   @media (max-width: 560px) {
+    .top h1 {
+      font-size: var(--fs-lg);
+    }
+    .user {
+      display: none;
+    }
     .top :global(.btn:not(.icon-only)) {
       padding: 0 var(--s2);
     }
