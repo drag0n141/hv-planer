@@ -1,5 +1,5 @@
 # ---- Build the interface ----
-FROM node:24-alpine AS app
+FROM node:26-alpine AS app
 WORKDIR /build/app
 COPY app/package.json app/package-lock.json ./
 RUN npm ci
@@ -7,7 +7,7 @@ COPY app ./
 RUN npm run build
 
 # ---- Runtime ----
-FROM node:24-alpine
+FROM node:26-alpine
 ENV NODE_ENV=production \
     PORT=8080 \
     DB_PATH=/data/hv-planer.sqlite \
