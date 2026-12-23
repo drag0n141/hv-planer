@@ -1,146 +1,265 @@
-# HV-Planer Server
+# HV-Planer
 
-Server edition of **HV-Planer** (browser-based fuse box / distribution board documentation) with
+Plan and document electrical distribution boards in the browser: place devices on DIN rails, wire them, and get
+the device list, logic plan, circuit diagram and bill of materials from the same plan.
 
-- **OIDC login built into the application** (Authorization Code + PKCE, state, nonce)
-- **SQLite storage** (Node's built-in `node:sqlite`, no native dependencies)
-- plan list, **autosave**, **version history** with restore, and conflict detection
+![Cabinet view with device palette, two fields and the properties of the selected breaker](docs/screenshots/cabinet.png)
 
-The application is served at `/` by `app/`, written with Svelte and TypeScript. It is responsive on desktop,
-tablet and phone and includes a device catalog maintained in an admin UI. Old `/v2` URLs permanently redirect
-to the corresponding root URLs.
+- **Self-hosted:** one container, SQLite storage, no external database
+- **Sign-in through your identity provider** (OIDC), with roles and blocking managed in the app
+- **Autosave, version history and sharing**, with conflict detection when two people edit the same plan
+- **Works on desktop, tablet and phone**
 
-## Quick start (local, no OIDC)
+The interface is in German.
+
+> [!IMPORTANT]
+> HV-Planer documents space and logical wiring. It does not check compliance with standards, selectivity,
+> short-circuit current, cable cross-sections or disconnection conditions, and it does not replace an inspection
+> by a qualified electrician.
+
+## Contents
+
+- [Screenshots](#screenshots)
+- [Quick start](#quick-start)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Features](#features)
+- [Administration](#administration)
+- [Operation](#operation)
+- [Development](#development)
+- [Technical details](#technical-details)
+
+## Screenshots
+
+| Device list | Logic plan |
+|---|---|
+| ![Device list with position, phase, label, inputs and outputs](docs/screenshots/list.png) | ![Logic plan grouped by RCD](docs/screenshots/logic-plan.png) |
+| **Circuit diagram** | **Device catalog** |
+| ![Circuit diagram with one sheet per RCD](docs/screenshots/circuit-diagram.png) | ![Device catalog with built-in devices](docs/screenshots/catalog.png) |
+| **User management** | **Login page** |
+| ![User management with roles and last activity](docs/screenshots/users.png) | ![Login page](docs/screenshots/login.png) |
+
+On the phone, a tap on a device shows what feeds it and what it supplies:
+
+<p>
+  <img src="docs/screenshots/phone-view.png" alt="Cabinet view on a phone" width="280">
+  <img src="docs/screenshots/phone-details.png" alt="Details of a breaker on a phone with its feed path" width="280">
+</p>
+
+## Quick start
+
+To try it locally without an identity provider (Node.js 22.13 or newer; the image and CI use 24):
 
 ```bash
-cd app && npm ci && npm run build      # builds the new interface into app/dist
+cd app && npm ci && npm run build
 cd ../server && npm ci
 APP_URL=http://localhost:8080 AUTH_DISABLED=true npm start
 ```
 
-Then open <http://localhost:8080/>. `AUTH_DISABLED=true` is for development only – there is no login at all
-in that mode, and everyone is a catalog admin.
+Then open <http://localhost:8080/>.
 
-For frontend work run `npm run dev` in `app/` next to the server; Vite proxies `/api` to port 8080.
+> [!WARNING]
+> `AUTH_DISABLED=true` is for development only. There is no login in that mode and everyone is an admin.
 
-## Running with OIDC
+## Installation
 
-1. Create a client in your identity provider with the redirect URI **`<APP_URL>/api/auth/oidc/callback`**.
-   Without a client secret the client is treated as a public client (PKCE only).
-2. Set the environment variables (see `.env.example`). Required: `APP_URL`, `SESSION_SECRET` (≥ 32 chars),
-   `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`.
-3. Start it with Docker Compose:
+1. **Create a client in your identity provider** with the redirect URI `<APP_URL>/api/auth/oidc/callback`.
+   The provider must return the `sub` and `email` claims.
+2. **Create the configuration** and fill in the [required variables](#required):
 
    ```bash
-   cp .env.example .env   # fill in the values
+   cp .env.example .env
+   openssl rand -hex 32   # value for SESSION_SECRET
+   ```
+
+3. **Start the container:**
+
+   ```bash
    docker compose up -d
    ```
 
-   Generate the session secret with `openssl rand -hex 32` and put it into `.env` as `SESSION_SECRET`.
-   Changing it later signs everyone out; plans are not affected. Keep it out of Git (or encrypted).
+This uses the published image `ghcr.io/drag0n141/hv-planer:latest`. To build it locally instead, run
+`docker compose up -d --build`. Data is stored in the `hv_planer_data` volume (`/data`).
 
-   The compose file uses the published image `ghcr.io/drag0n141/hv-planer:latest`; `docker compose up -d --build`
-   builds it locally instead. Data lives in the `hv_planer_data` volume (`/data`).
+Run the app behind TLS. An `https://` address in `APP_URL` enables `Secure` cookies.
+
+## Configuration
+
+All settings are environment variables, see [`.env.example`](.env.example).
+
+### Required
+
+| Variable | Description |
+|---|---|
+| `APP_URL` | Public URL of the app, no trailing slash |
+| `SESSION_SECRET` | Signs session cookies, at least 32 characters. Keep it out of Git. Changing it signs everyone out; plans are not affected |
+| `OIDC_ISSUER_URL` | Issuer URL (discovery via `/.well-known/openid-configuration`) |
+| `OIDC_CLIENT_ID` | Client ID |
+
+### Login and roles
 
 | Variable | Default | Description |
 |---|---|---|
-| `APP_URL` | – | Public URL of the app, no trailing slash |
-| `SESSION_SECRET` | – | Signs session cookies, at least 32 characters (see below) |
-| `OIDC_ISSUER_URL` | – | Issuer URL (discovery via `/.well-known/openid-configuration`) |
-| `OIDC_CLIENT_ID` | – | Client ID |
-| `OIDC_CLIENT_SECRET` | – | Empty = public client; otherwise `client_secret_post` |
+| `OIDC_CLIENT_SECRET` | – | Sent as `client_secret_post`. Empty = public client (PKCE only) |
 | `OIDC_PROVIDER_NAME` | `OIDC Provider` | Label of the login button |
 | `OIDC_SCOPES` | `openid email profile` | Requested scopes |
-| `OIDC_ADMIN_GROUP` | – | Members of this group are admins (device catalog, user management). Empty = no admins by group |
+| `OIDC_ADMIN_GROUP` | – | Members of this group are admins. Empty = no admins by group |
 | `OIDC_GROUPS_CLAIM` | `groups` | Claim (ID token or UserInfo) that lists the user's groups |
 | `SESSION_TTL_HOURS` | `168` | Session lifetime, renewed on activity |
+
+### Storage and server
+
+| Variable | Default | Description |
+|---|---|---|
 | `HISTORY_KEEP` | `50` | Versions kept per plan |
 | `HISTORY_MIN_INTERVAL_MINUTES` | `10` | At most one history version per interval |
-| `DB_PATH` | `/data/hv-planer.sqlite` (image) | SQLite file |
 | `MAX_BODY_MB` | `5` | Maximum plan size |
 | `PORT` | `8080` | Listen port |
-| `APP_DIR` | `/app/app` (image) | Built new interface (`app/dist`) |
+| `DB_PATH` | `/data/hv-planer.sqlite` (image) | SQLite file |
+| `APP_DIR` | `/app/app` (image) | Built interface (`app/dist`); use an absolute path |
 
-Who may sign in is controlled by the identity provider (e.g. by assigning the application to users or groups there); the app accepts every user the provider authenticates unless an admin has blocked them in the app (see "User management").
+## Features
 
-## Interface
+### Views
 
-The interface covers the functions of the previous planner and adds a device catalog, a view mode and a layout
-that works on phones.
+| View | Shows |
+|---|---|
+| **Schrank** (cabinet) | Fields and rows to scale, with zoom, pan and pinch, plus an enlarged view of the selected rail with a TE ruler |
+| **Liste** (device list) | All devices by position; labels can be edited in place |
+| **Logikplan** (logic plan) | Paths by RCD group, or as a feed tree from the sources |
+| **Stromlaufplan** (circuit diagram) | One sheet per RCD with symbols and separate N and PE, plus a sheet for surge protection |
+| **Stückliste** (bill of materials) | Identical devices combined, with CSV export |
+| **Prüfung** (plausibility check) | Open terminals, invalid references, wrong phases, unused outputs |
 
-- **Views:** cabinet (SVG, pan and zoom, pinch on touch) with a rail detail view and TE ruler, device list (labels
-  editable in place), logic plan by RCD group (or as a feed tree from the sources), circuit diagram with one sheet
-  per RCD, symbols and separate N/PE, a sheet for surge protection, bill of materials with CSV export, plausibility
-  check. Every view prints via the menu.
-- **Cabinet:** TE devices snap to whole TE, terminal blocks to 0.1 mm and to neighbouring edges. Placing, moving or
-  widening a device pushes the devices to its right along. Every device can be resized (TE in half steps or mm).
-  Busbar, start phase and row order are set directly in each row's header; "Phasen automatisch ausgleichen" rotates
-  the start phases L1/L3/L2 and re-attaches wired breakers accordingly.
-- **Phases and wiring:** unwired breakers take their phase from the row's busbar, which follows the actual phase
-  order of the RCD 4P, main switch or changeover switch to its left. Outputs with the wrong phase or no free slot
-  cannot be selected; the RCD 4P (and devices marked as such in the catalog) may be fed with rotated phases.
-  A device can also be fixed to L1/L2/L3/N or documented as 3P or "none". Main-line tap-off terminals connect a
-  complete outlet set in one step.
-- **RCD groups** are set on the RCD and inherited by every device behind it; logic plan, circuit diagram and the
+Every view can be printed from the menu.
+
+### Viewing and editing
+
+- Phones and tablets start in view mode. **Bearbeiten** switches to editing.
+- To add a device, pick it from the palette and tap a rail. Move it by dragging with the mouse or with a long press
+  on touch.
+- Devices measured in TE snap to whole TE, terminal blocks to 0.1 mm and to neighbouring edges. Devices to the right
+  move along when space is needed.
+- Every device can be resized, in half TE steps or in mm.
+- If the session expires, the editor stays open. Pending changes are saved after signing in again, for example in
+  another tab.
+
+### Busbars, phases and wiring
+
+- Busbar, start phase and row order are set in the header of each row.
+- Unwired breakers take their phase from the busbar. The busbar follows the actual phase order of the 4P RCD, main
+  switch or changeover switch to its left.
+- **Phasen automatisch ausgleichen** rotates the start phases (L1, L3, L2) and re-attaches wired breakers accordingly.
+- Outputs with the wrong phase or no free slot cannot be selected. A 4P RCD, and devices marked as such in the
+  catalog, may be fed with rotated phases.
+- A device can be fixed to L1, L2, L3 or N, or documented as 3P or "none".
+- Main-line tap-off terminals connect a complete outlet set in one step.
+- An RCD group is set on the RCD and inherited by every device behind it. The logic plan, circuit diagram and
   neutral-conductor hint follow the group.
-- **View and edit mode:** phones and tablets start in view mode – tap a device to see what feeds it and what it
-  supplies, or use the search. Editing is one tap away: pick a device from the palette and tap a rail; drag with the
-  mouse or long-press on touch. Undo/redo, autosave, conflict detection, version history and sharing work as before.
-  If the session expires, the editor stays open with a notice; after signing in again (e.g. in another tab) pending
-  changes are saved.
-- **Device catalog:** the built-in devices live in `server/src/catalog-builtin.js` and are synced into the database
-  on start. Catalog admins add their own devices at `/admin` (width in TE or mm, inputs, outputs, which input an
-  output passes on, busbar behaviour, rotated phases, circuit symbol, placeholder), hide built-in ones or copy them
-  as a template. Built-in devices cannot be edited, so application updates never overwrite local changes.
-- **User management:** admins see everyone who has signed in at `/admin/users`, with role, last activity and the
-  names of their plans (not the content). They can grant admin rights in addition to the group and block users.
-  Both take effect immediately, also for sessions that are already open. A blocked user's plans and shares are kept.
-  Accounts and passwords stay with the identity provider. Nobody can change their own access, and rights that come
-  from the group can only be removed there. The first admin always comes from `OIDC_ADMIN_GROUP`.
-- **Admins** are the members of `OIDC_ADMIN_GROUP` and users who were granted the role in the app. The provider has to send the groups claim; many need an
-  extra scope for that (e.g. add `groups` to `OIDC_SCOPES`). The group is read at sign-in, so a change there takes
-  effect with the next login.
-- **Plans keep a snapshot** of the device definitions they use. Changing or deleting a catalog entry never alters
-  existing plans; the device properties offer an update when the catalog entry has changed.
-- **Per browser** (not stored in the plan): zoom and viewport per plan, "Zur Auswahl springen", rail detail view.
 
-The app requires the Node server for authentication, persistence and catalog synchronization; it is not a standalone
-`file://` application. JSON import and export remain available for portable plan files.
+### Plans
 
-### Plans from the previous interface
+- Plans can be shared with other users, either for viewing or for editing.
+- JSON export and import move plans between installations.
+- Each plan keeps a snapshot of the device definitions it uses, so catalog changes never alter existing plans. The
+  device properties offer an update when the catalog entry has changed.
+- Zoom, viewport, "Zur Auswahl springen" and the rail detail setting are stored per browser, not in the plan.
 
-`GET /api/plans` returns all plan formats by default. `?format=legacy` and `?format=v2` optionally filter by format.
-The app lists everything, shows old plans read-only and offers **"Als Kopie übernehmen"**, which converts the plan
-into a new one and leaves the original untouched. JSON files exported from the previous interface can be imported
-the same way. Device types that the new catalog does not know are kept as placeholders without terminals.
+### Plans from the previous version
 
-## Login flow
+Old plans are listed and shown read-only. **Als Kopie übernehmen** converts one into a new plan and leaves the original
+untouched. JSON files exported from the previous version can be imported the same way. Device types the catalog does
+not know are kept as placeholders without terminals.
 
-1. `/login` shows the login page; its button starts `GET /api/auth/oidc/initiate`, which redirects to the provider (Authorization Code + PKCE S256,
-   state, nonce). State and PKCE verifier are kept server-side in memory; a short-lived cookie additionally
-   binds the flow to the browser that started it.
-2. The provider calls `GET /api/auth/oidc/callback`. The server redeems the code.
-3. The browser is redirected to `/login?code=…` with a **one-time exchange code** (valid for 60 s). The login
-   page redeems it via `POST /api/auth/oidc/exchange` and receives the session (HttpOnly cookie).
-4. `GET /api/auth/oidc/config` publicly returns `enabled` and `providerName`; `POST /api/auth/logout` ends the session.
+## Administration
 
-The provider must return the `sub` and `email` claims. State is held in memory, so run a single instance;
-a restart only aborts logins that are in progress.
+### Who has access
 
-## Security
+The identity provider decides who may sign in, for example by assigning the application to users or groups. The app
+accepts every user the provider authenticates, unless an admin has blocked them.
 
-Signed HttpOnly / SameSite=Lax cookies, CSRF protection through a required `X-HV-Client` header on state-changing
-requests, open-redirect protection on login, parameterized SQL, plan list rendered via `textContent` (no XSS).
-Run behind TLS (an `https://` `APP_URL` enables `Secure` cookies). Run exactly **one** instance (SQLite, in-memory login state).
+### Admins
 
-## Backup
+Admins are the members of `OIDC_ADMIN_GROUP` and users who were granted the role in the app. The first admin always
+comes from the group.
 
-Do not simply copy a live SQLite file: use `sqlite3 /data/hv-planer.sqlite ".backup /backup/hv.sqlite"`,
-Litestream, or volume snapshots.
+The provider has to send the groups claim. Many need an extra scope for that, for example `groups` in `OIDC_SCOPES`.
+The group is read at sign-in, so a change there takes effect with the next login.
 
-## Tests
+### User management (`/admin/users`)
 
-- `cd server && npm test` – API, catalog and admin role, end-to-end OIDC login (against `oidc-provider`) and
-  delivery of the app and its assets.
-- `cd app && npm test` – plan model, phase and busbar resolution, reports and the import of old plans (Vitest);
-  `npm run check` type-checks the Svelte code.
+- Lists everyone who has signed in, with role, last activity and the names of their plans, but not the content.
+- Admins can grant admin rights and block users. Both take effect immediately, also for open sessions.
+- The plans and shares of a blocked user are kept.
+- Nobody can change their own access. Rights that come from the group can only be removed in the identity provider,
+  which also keeps accounts and passwords.
+
+### Device catalog (`/admin`)
+
+- Admins add their own devices: width in TE or mm, inputs, outputs, which input an output passes on, busbar behaviour,
+  rotated phases, circuit symbol and placeholder.
+- Built-in devices can be hidden or copied as a template, but not edited. Application updates therefore never
+  overwrite local changes.
+
+## Operation
+
+### Single instance
+
+Run exactly one instance. SQLite and the in-memory login state do not support several. A restart only aborts logins
+that are in progress.
+
+### Backup
+
+Do not simply copy the live SQLite file. Use one of these instead:
+
+- `sqlite3 /data/hv-planer.sqlite ".backup /backup/hv.sqlite"`
+- [Litestream](https://litestream.io/)
+- volume snapshots
+
+### Health check
+
+`GET /healthz` answers without a login and reports whether the database is reachable.
+
+## Development
+
+| Path | Content |
+|---|---|
+| `app/` | Interface, Svelte and TypeScript |
+| `server/` | API, login and storage, Node.js with Express and the built-in `node:sqlite` |
+| `server/src/catalog-builtin.js` | Built-in devices, synced into the database on start |
+| `docs/screenshots/` | Images for this README |
+
+For frontend work, start the server as in [Quick start](#quick-start) and run `npm run dev` in `app/`. Vite proxies
+`/api` to port 8080.
+
+| Command | Checks |
+|---|---|
+| `cd server && npm test` | API, catalog, roles, end-to-end OIDC login (against `oidc-provider`), delivery of the app |
+| `cd app && npm test` | Plan model, phase and busbar resolution, reports, import of old plans |
+| `cd app && npm run check` | Types in the Svelte code |
+
+## Technical details
+
+### Login flow
+
+1. `/login` shows the login page. Its button calls `GET /api/auth/oidc/initiate`, which redirects to the provider
+   (Authorization Code with PKCE S256, state and nonce). State and PKCE verifier stay in server memory; a short-lived
+   cookie binds the flow to the browser that started it.
+2. The provider calls `GET /api/auth/oidc/callback` and the server redeems the code.
+3. The browser is redirected to `/login?code=…` with a one-time exchange code that is valid for 60 seconds. The login
+   page redeems it via `POST /api/auth/oidc/exchange` and receives the session as an HttpOnly cookie.
+
+`GET /api/auth/oidc/config` publicly returns `enabled` and `providerName`. `POST /api/auth/logout` ends the session.
+
+### Security
+
+- Signed cookies with `HttpOnly` and `SameSite=Lax`
+- CSRF protection: state-changing requests need the `X-HV-Client` header
+- Open-redirect protection on login
+- Parameterized SQL
+
+### API and URLs
+
+- `GET /api/plans` returns all plan formats. `?format=legacy` and `?format=v2` filter by format.
+- Old `/v2` URLs redirect permanently to the corresponding root URLs.
+- The app needs the server for login, storage and catalog. It does not run as a standalone `file://` page.
