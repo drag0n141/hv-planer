@@ -52,7 +52,7 @@ export class Editor {
   moving = $state(false);
   /** A device is being dragged by touch: overlays make way for the cabinet. */
   dragging = $state(false);
-  /** Phones: properties sheet opened from the compact device bar. */
+  /** Phones and tablets: properties sheet opened from the compact device bar. */
   sheet = $state(false);
   editing = $state(false);
   view = $state<View>("board");
@@ -247,7 +247,7 @@ export class Editor {
     this.select({ kind: "device", id }, opts);
   }
 
-  /** Phones: show all properties of the selected device and keep it visible above the sheet. */
+  /** Phones and tablets: show all properties of the selected device and keep it visible beside the sheet. */
   openSheet() {
     this.sheet = true;
     this.focusTick++;

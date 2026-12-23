@@ -136,17 +136,25 @@
       if (!d) return;
       const x = railX(d.field) + d.x + d.width / 2;
       const y = railY(d.row) + DEV_H / 2;
-      // On narrow screens the properties sheet or the device bar covers the lower part: only the rest counts as visible.
-      const visible = !sheetCovers() ? 1 : editor.editing && !editor.sheet ? Math.max(0.36, 1 - BAR_PX / ch) : 0.36;
-      const inside = x > vb.x + 10 && x < vb.x + vb.w - 10 && y > vb.y + 10 && y < vb.y + vb.h * visible - 10;
-      if (!inside) vb = { ...vb, x: x - vb.w / 2, y: y - (vb.h * visible) / 2 };
+      const { w: fw, h: fh } = uncovered();
+      const inside = x > vb.x + 10 && x < vb.x + vb.w * fw - 10 && y > vb.y + 10 && y < vb.y + vb.h * fh - 10;
+      if (!inside) vb = { ...vb, x: x - (vb.w * fw) / 2, y: y - (vb.h * fh) / 2 };
     });
   });
 
   /** Approximate height of the compact device bar in pixels. */
   const BAR_PX = 120;
-  const sheetCovers = () => innerWidth < 700;
-  /** Phones: the device bar returns after a move and must not cover the device. */
+  /** Width of the floating properties on tablets including the margin. */
+  const PANEL_PX = 384;
+  /** Below the three-column layout the properties or the device bar lie on top of the cabinet. */
+  const sheetCovers = () => innerWidth < 1100;
+  /** Share of the cabinet view, from the top left, that properties and device bar leave free. */
+  function uncovered(): { w: number; h: number } {
+    if (!sheetCovers()) return { w: 1, h: 1 };
+    if (editor.editing && !editor.sheet) return { w: 1, h: Math.max(0.36, 1 - BAR_PX / ch) };
+    return innerWidth < 700 ? { w: 1, h: 0.36 } : { w: Math.max(0.36, 1 - PANEL_PX / cw), h: 1 };
+  }
+  /** Phones and tablets: the device bar returns after a move and must not cover the device. */
   const keepVisible = () => {
     if (sheetCovers()) editor.focusTick++;
   };

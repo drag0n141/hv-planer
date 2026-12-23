@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Phones: compact bar for the selected device, so the cabinet stays visible while editing. */
+  /** Phones and tablets: compact bar for the selected device, so the cabinet stays visible while editing. */
   import { positionText } from "../domain/plan";
   import type { Device } from "../domain/types";
   import Button from "../ui/Button.svelte";
@@ -29,7 +29,7 @@
   .bar {
     display: none;
   }
-  @media (max-width: 699px) {
+  @media (max-width: 1099px) {
     .bar {
       position: absolute;
       inset: auto 0 0;
@@ -40,6 +40,15 @@
       border-radius: var(--radius-lg) var(--radius-lg) 0 0;
       background: var(--surface);
       box-shadow: var(--shadow);
+    }
+  }
+  /* Tablet: floating card beside the zoom buttons */
+  @media (min-width: 700px) and (max-width: 1099px) {
+    .bar {
+      inset: auto auto calc(var(--s3) + env(safe-area-inset-bottom)) var(--s3);
+      width: 480px;
+      padding-bottom: var(--s3);
+      border-radius: var(--radius-lg);
     }
   }
   header,

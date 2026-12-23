@@ -11,6 +11,8 @@ class App {
   catalog = $state.raw<CatalogEntry[]>([]);
   /** Saves the open plan before it is closed; false = stay on the page. */
   beforeLeave: (() => Promise<boolean>) | null = null;
+  /** Help or about dialog, available on every page. */
+  info = $state<null | "help" | "about">(null);
   /** Session expired: show a notice instead of leaving the page and its changes. */
   expired = $state(false);
   /** Called after signing in again (e.g. to save pending changes). */

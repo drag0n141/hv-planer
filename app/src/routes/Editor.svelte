@@ -4,7 +4,6 @@
   import AppNav from "../lib/AppNav.svelte";
   import { count } from "../lib/domain/plan";
   import { checkPlan } from "../lib/domain/reports";
-  import AboutDialog from "../lib/editor/AboutDialog.svelte";
   import BoardDialog from "../lib/editor/BoardDialog.svelte";
   import Board from "../lib/editor/Board.svelte";
   import BomView from "../lib/editor/BomView.svelte";
@@ -13,7 +12,6 @@
   import { editor, type View } from "../lib/editor/editor.svelte";
   import DeviceBar from "../lib/editor/DeviceBar.svelte";
   import ExportDialog from "../lib/editor/ExportDialog.svelte";
-  import HelpDialog from "../lib/editor/HelpDialog.svelte";
   import HistoryDialog from "../lib/editor/HistoryDialog.svelte";
   import Inspector from "../lib/editor/Inspector.svelte";
   import ListView from "../lib/editor/ListView.svelte";
@@ -34,7 +32,7 @@
   let status = $state<"loading" | "ready" | "error">("loading");
   let error = $state("");
   let paletteOpen = $state(false);
-  let dialog = $state<null | "settings" | "board" | "sources" | "history" | "share" | "help" | "export" | "about">(null);
+  let dialog = $state<null | "settings" | "board" | "sources" | "history" | "share" | "export">(null);
   /** Dialogs opened from the settings lead back there. */
   let fromSettings = $state(false);
 
@@ -77,7 +75,7 @@
   const errors = $derived(status === "ready" ? checkPlan(editor.plan, editor.wiring).filter((i) => i.level === "error").length : 0);
   const edit = $derived(editor.editing && editor.canEdit);
   const hasSelection = $derived(editor.selection != null);
-  /** Phones: a device selected in the cabinet shows the compact bar until its properties are opened. */
+  /** Phones and tablets: a device selected in the cabinet shows the compact bar until its properties are opened. */
   const compact = $derived(edit && editor.view === "board" && editor.selectedDevice != null && !editor.sheet);
 
   const SAVE_TEXT = { saved: "Gespeichert", dirty: "Ungespeichert", saving: "Speichert …", error: "Nicht gespeichert", conflict: "Konflikt" } as const;
@@ -119,7 +117,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (app.route.name !== "plan" || status !== "ready" || dialog || feedback.pending) return;
+    if (app.route.name !== "plan" || status !== "ready" || dialog || app.info || feedback.pending) return;
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     if (mod && key === "s") {
@@ -213,9 +211,6 @@
           <button onclick={() => run(() => setTimeout(() => print(), 50))}><Icon name="print" />{viewLabel} drucken</button>
           <hr />
           <AppNav {run} />
-          <hr />
-          <button onclick={() => run(() => (dialog = "help"))}><Icon name="help" />Hilfe / Anleitung</button>
-          <button onclick={() => run(() => (dialog = "about"))}><Icon name="info" />Über</button>
         {/snippet}
       </Menu>
     </header>
@@ -321,9 +316,7 @@
   <BoardDialog open={dialog === "board"} onclose={closeDialog} />
   <SourcesDialog open={dialog === "sources"} onclose={closeDialog} />
   <HistoryDialog open={dialog === "history"} onclose={() => (dialog = null)} />
-  <HelpDialog open={dialog === "help"} onclose={() => (dialog = null)} />
   <ExportDialog open={dialog === "export"} onclose={() => (dialog = null)} />
-  <AboutDialog open={dialog === "about"} onclose={() => (dialog = null)} />
   <ShareDialog planId={dialog === "share" ? (editor.meta?.id ?? null) : null} onclose={() => (dialog = null)} />
 {/if}
 
@@ -602,9 +595,13 @@
       margin-right: auto;
     }
   }
-  @media (max-width: 699px) {
+  @media (max-width: 1099px) {
     .right.compact,
-    .fab.compact,
+    .fab.compact {
+      display: none;
+    }
+  }
+  @media (max-width: 699px) {
     .board-wrap:has(.fab.compact) :global(.zoom) {
       display: none;
     }
