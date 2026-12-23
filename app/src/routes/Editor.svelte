@@ -1,7 +1,7 @@
 <script lang="ts">
   import { formatDate } from "../lib/api";
   import { app } from "../lib/app.svelte";
-  import { balancePhases } from "../lib/domain/plan";
+  import AppNav from "../lib/AppNav.svelte";
   import { checkPlan } from "../lib/domain/reports";
   import AboutDialog from "../lib/editor/AboutDialog.svelte";
   import BoardDialog from "../lib/editor/BoardDialog.svelte";
@@ -18,9 +18,12 @@
   import LogicView from "../lib/editor/LogicView.svelte";
   import Palette from "../lib/editor/Palette.svelte";
   import RailDetail from "../lib/editor/RailDetail.svelte";
+  import SettingsDialog from "../lib/editor/SettingsDialog.svelte";
   import ShareDialog from "../lib/editor/ShareDialog.svelte";
   import SourcesDialog from "../lib/editor/SourcesDialog.svelte";
   import Button from "../lib/ui/Button.svelte";
+  import Icon from "../lib/ui/Icon.svelte";
+  import Menu from "../lib/ui/Menu.svelte";
   import { feedback } from "../lib/ui/feedback.svelte";
   import { importAsCopy } from "./plans";
 
@@ -28,9 +31,10 @@
 
   let status = $state<"loading" | "ready" | "error">("loading");
   let error = $state("");
-  let menuOpen = $state(false);
   let paletteOpen = $state(false);
-  let dialog = $state<null | "board" | "sources" | "history" | "share" | "help" | "export" | "about">(null);
+  let dialog = $state<null | "settings" | "board" | "sources" | "history" | "share" | "help" | "export" | "about">(null);
+  /** Dialogs opened from the settings lead back there. */
+  let fromSettings = $state(false);
 
   $effect(() => {
     status = "loading";
@@ -43,10 +47,17 @@
     );
     // After signing in again, save pending changes
     app.onResume = () => void editor.save();
+    app.beforeLeave = saveBeforeLeaving;
     return () => {
       app.onResume = null;
+      app.beforeLeave = null;
       editor.close();
     };
+  });
+
+  // The catalog may change while an area covers the plan: do not keep an old definition ready to place.
+  $effect(() => {
+    if (app.route.name !== "plan") editor.placing = null;
   });
 
   const VIEWS: { id: View; label: string }[] = [
@@ -64,9 +75,20 @@
 
   const SAVE_TEXT = { saved: "Gespeichert", dirty: "Ungespeichert", saving: "Speichert …", error: "Nicht gespeichert", conflict: "Konflikt" } as const;
 
-  async function back() {
+  async function saveBeforeLeaving(): Promise<boolean> {
     await editor.save();
-    app.go("/");
+    if (!editor.dirty || !editor.canEdit) return true;
+    return feedback.confirm("Änderungen nicht gespeichert", "Die letzten Änderungen konnten nicht gespeichert werden und gehen beim Verlassen verloren.", { confirmLabel: "Trotzdem verlassen", danger: true });
+  }
+
+  function openFromSettings(name: "board" | "sources") {
+    fromSettings = true;
+    dialog = name;
+  }
+
+  function closeDialog() {
+    dialog = fromSettings ? "settings" : null;
+    fromSettings = false;
   }
 
   function open(deviceId: string) {
@@ -80,15 +102,6 @@
     editor.selectDevice(ids[(i + 1) % ids.length], { focus: true });
   }
 
-  function menu(action: () => void) {
-    menuOpen = false;
-    action();
-  }
-
-  async function clearPlan() {
-    if (await feedback.confirm("Plan leeren", "Alle Geräte, Quellen und Stromschienen dieses Plans entfernen? Name und Schrankgröße bleiben; mit „Rückgängig“ lässt es sich zurückholen.", { confirmLabel: "Leeren", danger: true })) editor.clear();
-  }
-
   async function adopt() {
     try {
       const newId = await importAsCopy(editor.plan);
@@ -99,7 +112,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (status !== "ready" || dialog || feedback.pending) return;
+    if (app.route.name !== "plan" || status !== "ready" || dialog || feedback.pending) return;
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     if (mod && key === "s") {
@@ -110,8 +123,7 @@
     const t = e.target as HTMLElement;
     if (t.closest("input, textarea, select, [contenteditable]")) return;
     if (e.key === "Escape") {
-      if (menuOpen) menuOpen = false;
-      else if (paletteOpen) paletteOpen = false;
+      if (paletteOpen) paletteOpen = false;
       else if (editor.placing) editor.placing = null;
       else editor.select(null);
       return;
@@ -158,7 +170,7 @@
 {:else}
   <div class="editor">
     <header class="top no-print">
-      <Button chrome icon="back" iconOnly label="Zur Planliste" onclick={back} />
+      <Button chrome icon="back" iconOnly label="Zur Planliste" onclick={() => app.go("/")} />
       <input class="name" value={editor.plan.name} placeholder="Unbenannter Plan" aria-label="Planname" disabled={!edit} oninput={(e) => editor.rename(e.currentTarget.value)} />
       {#if editor.canEdit}
         <span class="save {editor.saveState}" title={SAVE_TEXT[editor.saveState]}><i></i><span>{SAVE_TEXT[editor.saveState]}</span></span>
@@ -174,35 +186,27 @@
           <span class="wide-only">Bearbeiten</span>
         </Button>
       {/if}
-      <div class="menu-wrap">
-        <Button chrome icon="more" iconOnly label="Menü" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)} />
-        {#if menuOpen}
-          <button class="backdrop" tabindex="-1" aria-label="Menü schließen" onclick={() => (menuOpen = false)}></button>
-          <div class="menu">
-            {#if edit}
-              <button onclick={() => menu(() => (dialog = "board"))}>Schrankgröße …</button>
-            {/if}
-            <button onclick={() => menu(() => (dialog = "sources"))}>Externe Quellen … <span class="badge">{editor.plan.sources.length}</span></button>
-            {#if edit}
-              <button onclick={() => menu(() => { if (editor.commit(balancePhases(editor.plan))) feedback.toast("Abgangsschienen auf L1 / L3 / L2 rotierend verteilt."); })}>Phasen automatisch ausgleichen</button>
-              <button onclick={() => menu(clearPlan)}>Plan leeren …</button>
-            {/if}
-            <hr />
-            <button aria-pressed={editor.autoJump} onclick={() => menu(() => editor.setAutoJump(!editor.autoJump))}>Zur Auswahl springen <span class="tick">{editor.autoJump ? "✓" : ""}</span></button>
-            {#if edit}
-              <button aria-pressed={editor.showDetail} onclick={() => menu(() => editor.setShowDetail(!editor.showDetail))}>Detailansicht Hutschiene <span class="tick">{editor.showDetail ? "✓" : ""}</span></button>
-            {/if}
-            <hr />
-            {#if editor.canEdit}<button onclick={() => menu(() => (dialog = "history"))}>Verlauf …</button>{/if}
-            {#if editor.meta?.permission === "owner" && !editor.legacy}<button onclick={() => menu(() => (dialog = "share"))}>Teilen …</button>{/if}
-            <button onclick={() => menu(() => (dialog = "export"))}>Als JSON exportieren …</button>
-            <button onclick={() => menu(() => setTimeout(() => print(), 50))}>{viewLabel} drucken</button>
-            <hr />
-            <button onclick={() => menu(() => (dialog = "help"))}>Hilfe / Anleitung</button>
-            <button onclick={() => menu(() => (dialog = "about"))}>Über</button>
-          </div>
-        {/if}
+      <div class="quick">
+        {#each app.areas as a (a.name)}
+          <Button chrome icon={a.icon} title={a.label} aria-label={a.label} onclick={() => app.openArea(a)}><span class="desktop-only">{a.label}</span></Button>
+        {/each}
+        <Button chrome icon="settings" title="Einstellungen" aria-label="Einstellungen" onclick={() => (dialog = "settings")}><span class="desktop-only">Einstellungen</span></Button>
       </div>
+      <Menu>
+        {#snippet children(run)}
+          <h3>Dieser Plan</h3>
+          <button onclick={() => run(() => (dialog = "settings"))}><Icon name="settings" />Einstellungen …</button>
+          {#if editor.canEdit}<button onclick={() => run(() => (dialog = "history"))}><Icon name="history" />Verlauf …</button>{/if}
+          {#if editor.meta?.permission === "owner" && !editor.legacy}<button onclick={() => run(() => (dialog = "share"))}><Icon name="share" />Teilen …</button>{/if}
+          <button onclick={() => run(() => (dialog = "export"))}><Icon name="download" />Als JSON exportieren …</button>
+          <button onclick={() => run(() => setTimeout(() => print(), 50))}><Icon name="print" />{viewLabel} drucken</button>
+          <hr />
+          <AppNav {run} />
+          <hr />
+          <button onclick={() => run(() => (dialog = "help"))}><Icon name="help" />Hilfe / Anleitung</button>
+          <button onclick={() => run(() => (dialog = "about"))}><Icon name="info" />Über</button>
+        {/snippet}
+      </Menu>
     </header>
 
     <nav class="tabs no-print" aria-label="Ansichten">
@@ -289,8 +293,9 @@
     </main>
   </div>
 
-  <BoardDialog open={dialog === "board"} onclose={() => (dialog = null)} />
-  <SourcesDialog open={dialog === "sources"} onclose={() => (dialog = null)} />
+  <SettingsDialog open={dialog === "settings"} onclose={() => (dialog = null)} onboard={() => openFromSettings("board")} onsources={() => openFromSettings("sources")} />
+  <BoardDialog open={dialog === "board"} onclose={closeDialog} />
+  <SourcesDialog open={dialog === "sources"} onclose={closeDialog} />
   <HistoryDialog open={dialog === "history"} onclose={() => (dialog = null)} />
   <HelpDialog open={dialog === "help"} onclose={() => (dialog = null)} />
   <ExportDialog open={dialog === "export"} onclose={() => (dialog = null)} />
@@ -369,61 +374,20 @@
     border: 1px solid var(--chrome-border);
     border-radius: 999px;
   }
-  .wide-only {
+  .wide-only,
+  .desktop-only {
     display: none;
   }
-  .menu-wrap {
-    position: relative;
+  .quick {
+    display: none;
   }
-  .backdrop,
   .scrim {
     position: fixed;
     inset: 0;
-    z-index: 40;
-    border: 0;
-    background: transparent;
-  }
-  .scrim {
     z-index: 29;
+    border: 0;
     background: rgb(10 16 24 / 0.5);
   }
-  .menu {
-    position: absolute;
-    right: 0;
-    top: calc(100% + var(--s1));
-    z-index: 41;
-    display: grid;
-    min-width: 230px;
-    padding: var(--s1);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: var(--shadow);
-  }
-  .menu button {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--s3);
-    min-height: var(--tap);
-    padding: 0 var(--s3);
-    border: 0;
-    border-radius: 4px;
-    background: none;
-    text-align: left;
-    cursor: pointer;
-  }
-  .menu button:hover {
-    background: var(--surface-3);
-  }
-  .menu hr {
-    width: 100%;
-    margin: var(--s1) 0;
-    border: 0;
-    border-top: 1px solid var(--border);
-  }
-
   /* ---------- View tabs ---------- */
   .tabs {
     display: flex;
@@ -513,11 +477,6 @@
     flex: 1;
     min-height: 0;
   }
-  .tick {
-    min-width: 1em;
-    color: var(--accent);
-    font-weight: 700;
-  }
   .placing,
   .fab {
     position: absolute;
@@ -599,6 +558,10 @@
     .wide-only {
       display: inline;
     }
+    .quick {
+      display: flex;
+      gap: var(--s2);
+    }
     .name {
       max-width: 420px;
     }
@@ -614,6 +577,9 @@
 
   /* Desktop: three fixed columns */
   @media (min-width: 1100px) {
+    .desktop-only {
+      display: inline;
+    }
     .main {
       grid-template-columns: minmax(0, 1fr) 340px;
       gap: var(--s2);
