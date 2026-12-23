@@ -2,13 +2,14 @@
 import { api, session, type Me } from "./api";
 import type { CatalogEntry } from "./domain/types";
 
-export type Route = { name: "plans" } | { name: "plan"; id: number } | { name: "admin" } | { name: "notfound" };
+export type Route = { name: "plans" } | { name: "plan"; id: number } | { name: "admin" } | { name: "users" } | { name: "notfound" };
 
 function parse(pathname: string): Route {
   const parts = pathname.split("/").filter(Boolean);
   if (parts.length === 0) return { name: "plans" };
   if (parts[0] === "p" && /^\d+$/.test(parts[1] ?? "") && parts.length === 2) return { name: "plan", id: Number(parts[1]) };
   if (parts[0] === "admin" && parts.length === 1) return { name: "admin" };
+  if (parts[0] === "admin" && parts[1] === "users" && parts.length === 2) return { name: "users" };
   return { name: "notfound" };
 }
 

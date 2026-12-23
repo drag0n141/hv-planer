@@ -28,6 +28,7 @@
     bolt: "M13 3L5 13h6l-1 8 8-10h-6z",
     logout: "M10 5H5v14h5M14 8l4 4-4 4M18 12H9",
     link: "M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1",
+    users: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-1a6 6 0 016-6h2a6 6 0 016 6v1M16 3.5a4 4 0 010 7M18 14.5a6 6 0 014 5.5v1",
     grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
   } as const;
   export type IconName = keyof typeof PATHS;
