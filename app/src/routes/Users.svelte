@@ -6,6 +6,7 @@
   import Button from "../lib/ui/Button.svelte";
   import Dialog from "../lib/ui/Dialog.svelte";
   import Menu from "../lib/ui/Menu.svelte";
+  import { count } from "../lib/domain/plan";
   import { feedback } from "../lib/ui/feedback.svelte";
 
   let users = $state<Account[] | null>(null);
@@ -37,7 +38,6 @@
   const selected = $derived(users?.find((u) => u.sub === openSub) ?? null);
   const isMe = $derived(selected?.sub === app.me?.sub);
 
-  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const lastSeen = (u: Account) => (u.last_seen ? `zuletzt aktiv ${formatDate(u.last_seen)}` : "noch nicht wieder angemeldet");
 
   async function show(u: Account) {
@@ -201,7 +201,7 @@
     gap: var(--s2);
   }
   .actions .input {
-    min-width: 180px;
+    min-width: 220px;
   }
   .actions .select {
     width: auto;

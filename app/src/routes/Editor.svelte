@@ -2,6 +2,7 @@
   import { formatDate } from "../lib/api";
   import { app } from "../lib/app.svelte";
   import AppNav from "../lib/AppNav.svelte";
+  import { count } from "../lib/domain/plan";
   import { checkPlan } from "../lib/domain/reports";
   import AboutDialog from "../lib/editor/AboutDialog.svelte";
   import BoardDialog from "../lib/editor/BoardDialog.svelte";
@@ -150,7 +151,8 @@
       e.preventDefault();
       editor.removeSelected();
     } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      if (editor.selectedDevice) {
+      // Only where the device is seen moving; elsewhere the keys scroll as usual.
+      if (editor.selectedDevice && editor.view === "board") {
         e.preventDefault();
         editor.nudge(e.key === "ArrowLeft" ? -1 : 1);
       }
@@ -185,8 +187,10 @@
         <span class="save readonly"><span>{editor.legacy ? "Altformat" : "Nur lesen"}</span></span>
       {/if}
       {#if edit}
-        <Button chrome icon="undo" iconOnly label="Rückgängig (Strg+Z)" disabled={!editor.canUndo} onclick={() => editor.undo()} />
-        <Button chrome icon="redo" iconOnly label="Wiederholen (Strg+Y)" disabled={!editor.canRedo} onclick={() => editor.redo()} />
+        <div class="history">
+          <Button chrome icon="undo" iconOnly label="Rückgängig (Strg+Z)" disabled={!editor.canUndo} onclick={() => editor.undo()} />
+          <Button chrome icon="redo" iconOnly label="Wiederholen (Strg+Y)" disabled={!editor.canRedo} onclick={() => editor.redo()} />
+        </div>
       {/if}
       {#if editor.canEdit}
         <Button chrome icon="edit" aria-label="Bearbeiten" title="Zwischen Ansehen und Bearbeiten wechseln" active={editor.editing} onclick={() => { editor.editing = !editor.editing; editor.placing = null; editor.moving = false; paletteOpen = false; }}>
@@ -238,9 +242,16 @@
       </div>
     {/if}
 
+    {#if editor.saveState === "error" && !app.expired}
+      <div class="banner danger no-print">
+        <span class="grow">Die letzten Änderungen sind noch nicht gespeichert.</span>
+        <Button label="Erneut speichern" onclick={() => editor.save()} />
+      </div>
+    {/if}
+
     <div class="print-only print-head">
       <h1>{editor.plan.name || "Unbenannter Plan"}</h1>
-      <p>{viewLabel} · {editor.plan.board.fields} Felder · {editor.plan.board.rows} Reihen · {editor.plan.board.te} TE · Stand {formatDate(new Date().toISOString())}</p>
+      <p>{viewLabel} · {count(editor.plan.board.fields, "Feld", "Felder")} · {count(editor.plan.board.rows, "Reihe", "Reihen")} · {editor.plan.board.te} TE · Stand {formatDate(new Date().toISOString())}</p>
     </div>
 
     <main class="main" class:with-palette={edit && editor.view === "board"}>
@@ -386,6 +397,9 @@
     padding: 2px var(--s2);
     border: 1px solid var(--chrome-border);
     border-radius: 999px;
+  }
+  .history {
+    display: contents;
   }
   .wide-only,
   .desktop-only {
@@ -595,6 +609,13 @@
       display: none;
     }
     .save:not(.readonly) span {
+      display: none;
+    }
+  }
+
+  /* Phones: leave the room to the plan name while there is nothing to undo or redo */
+  @media (max-width: 559px) {
+    .history :global(.btn:disabled) {
       display: none;
     }
   }

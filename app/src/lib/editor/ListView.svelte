@@ -56,6 +56,7 @@
 
 <style>
   .view {
+    container-type: inline-size;
     height: 100%;
     overflow: auto;
     background: var(--surface);
@@ -123,7 +124,8 @@
     font-size: var(--fs-sm);
     color: var(--text-2);
   }
-  @media (max-width: 760px) {
+  /* Measured on the list itself: beside the properties column it is much narrower than the window. */
+  @container (max-width: 840px) {
     .wide {
       display: none;
     }
@@ -133,6 +135,7 @@
   }
   @media print {
     .view {
+      container-type: normal;
       height: auto;
       overflow: visible;
     }

@@ -1,6 +1,6 @@
 <script lang="ts">
   /** External sources: logical feeds outside the cabinet (take no TE). */
-  import { addSource, removeSource, renameSource } from "../domain/plan";
+  import { addSource, count, removeSource, renameSource } from "../domain/plan";
   import Button from "../ui/Button.svelte";
   import Dialog from "../ui/Dialog.svelte";
   import { feedback } from "../ui/feedback.svelte";
@@ -22,7 +22,7 @@
     {#each editor.plan.sources as s (s.id)}
       <div class="row">
         <input class="input grow" value={s.label} disabled={!edit} aria-label="Name der Quelle" oninput={(e) => editor.commit(renameSource(editor.plan, s.id, e.currentTarget.value), `source:${s.id}`)} />
-        <span class="hint">{uses(s.id)} Geräte</span>
+        <span class="hint">{count(uses(s.id), "Gerät", "Geräte")}</span>
         {#if edit}<Button variant="ghost" icon="trash" iconOnly label="Quelle löschen" onclick={() => remove(s.id)} />{/if}
       </div>
     {:else}

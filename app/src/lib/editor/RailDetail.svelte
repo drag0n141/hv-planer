@@ -24,8 +24,8 @@
   const railW = $derived(plan.board.te * TE);
   const devices = $derived(target ? w.onRail(target.field, target.row) : []);
   const de = (n: number) => n.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const cut = (s: string, mm: number, size: number) => {
-    const max = Math.max(1, Math.floor(mm / (size * 0.55)));
+  const cut = (s: string, mm: number, size: number, em = 0.55) => {
+    const max = Math.max(1, Math.floor(mm / (size * em)));
     return s.length > max ? s.slice(0, Math.max(1, max - 1)) + "…" : s;
   };
 
@@ -118,7 +118,7 @@
             <rect width={d.width} height={DEV_H} rx="0.6" />
             {#if d.width >= 14}
               <text class="t1" x={d.width / 2} y="5">{cut(d.tech, d.width - 1, 2.6)}</text>
-              <text class="t2" x={d.width / 2} y="9.6">{cut(d.label || def.label, d.width - 1, 2.8)}</text>
+              <text class="t2" x={d.width / 2} y="9.6">{cut(d.label || def.label, d.width - 1, 2.8, 0.64)}</text>
               <text class="t3" x={d.width / 2} y="14.4">{usesTE(def) ? `TE ${Math.round(x / TE) + 1}` : `${de(x)} mm`}</text>
             {:else}
               <text class="t2" transform="translate({d.width / 2} {DEV_H - 1.2}) rotate(-90)" dominant-baseline="central" font-size={Math.min(2.8, d.width * 0.5)}>

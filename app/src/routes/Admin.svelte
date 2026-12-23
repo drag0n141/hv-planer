@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Maintain the device catalog (admins only): add own devices, hide built-in ones or copy them as a template. */
+  import { tick } from "svelte";
   import { api } from "../lib/api";
   import AppNav from "../lib/AppNav.svelte";
   import { app } from "../lib/app.svelte";
@@ -45,6 +46,8 @@
   let q = $state("");
   let draft = $state<Draft | null>(null);
   let draftId = $state<string | null>(null);
+  /** State when the dialog opened, to notice unsaved input. */
+  let original = "";
   let saving = $state(false);
 
   const groups = $derived.by(() => {
@@ -75,17 +78,28 @@
     return { ...structuredClone(stripCatalogFields(e)), hidden: e.hidden } as Draft;
   }
 
+  async function openDraft(d: Draft) {
+    draft = d;
+    await tick(); // the form fills in unset checkboxes and fields first
+    original = JSON.stringify(draft);
+  }
+  async function closeDraft() {
+    if (feedback.pending) return;
+    if (JSON.stringify(draft) !== original && !(await feedback.confirm("Eingaben verwerfen", "Die Änderungen an diesem Gerät sind noch nicht gespeichert.", { confirmLabel: "Verwerfen", danger: true }))) return;
+    draft = null;
+  }
+
   function startNew() {
     draftId = null;
-    draft = blank();
+    openDraft(blank());
   }
   function startEdit(e: CatalogEntry) {
     draftId = e.id;
-    draft = toDraft(e);
+    openDraft(toDraft(e));
   }
   function startCopy(e: CatalogEntry) {
     draftId = null;
-    draft = { ...toDraft(e), label: `${e.label} (Kopie)`, hidden: false };
+    openDraft({ ...toDraft(e), label: `${e.label} (Kopie)`, hidden: false });
   }
 
   const TEMPLATES: { label: string; apply: (d: Draft) => void }[] = [
@@ -165,7 +179,7 @@
           <h3>{g.category}</h3>
           <ul class="card">
             {#each g.items as e (e.id)}
-              <li class:hidden={e.hidden}>
+              <li class:hidden={e.hidden} class:own={!e.builtin}>
                 <div class="grow info">
                   <span class="title"><b class="truncate">{e.label}</b>
                     {#if e.builtin}<span class="badge">Eingebaut</span>{:else}<span class="badge accent">Eigenes</span>{/if}
@@ -188,7 +202,7 @@
   {/if}
 </div>
 
-<Dialog open={draft != null} title={draftId ? "Gerät bearbeiten" : "Neues Gerät"} size="lg" onclose={() => (draft = null)}>
+<Dialog open={draft != null} title={draftId ? "Gerät bearbeiten" : "Neues Gerät"} size="lg" onclose={closeDraft}>
   {#if draft}
     <div class="stack">
       <div class="form">
@@ -264,7 +278,7 @@
     </div>
   {/if}
   {#snippet footer()}
-    <Button label="Abbrechen" onclick={() => (draft = null)} />
+    <Button label="Abbrechen" onclick={closeDraft} />
     <Button variant="primary" label={draftId ? "Speichern" : "Anlegen"} disabled={saving || !draft?.label.trim()} onclick={save} />
   {/snippet}
 </Dialog>
@@ -383,10 +397,14 @@
       border-bottom: 1px solid var(--border);
     }
     li {
-      flex-wrap: wrap;
       padding-left: var(--s3);
     }
-    .info {
+    /* Own devices have four actions, which need a line of their own. */
+    li.own {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    li.own .info {
       flex-basis: 100%;
     }
   }

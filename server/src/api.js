@@ -161,7 +161,7 @@ export function createApiRouter(db, config) {
     const permission = req.body?.permission;
     if (!["viewer", "editor"].includes(permission)) return res.status(400).json({ error: "permission muss viewer oder editor sein" });
     if (sub === plan.owner) return res.status(400).json({ error: "Der Besitzer hat bereits vollen Zugriff." });
-    if (!db.getUser(sub)) return res.status(404).json({ error: "Nutzer unbekannt" });
+    if (!db.getUser(sub)) return res.status(404).json({ error: "Benutzer unbekannt" });
     db.setShare(plan.id, sub, permission);
     res.json(db.listShares(plan.id));
   });

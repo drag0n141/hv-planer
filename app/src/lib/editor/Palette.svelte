@@ -48,7 +48,7 @@
     {/each}
   </div>
   {#each app.areas.filter((a) => a.name === "admin") as a (a.name)}
-    <div class="manage"><Button variant="ghost" icon="settings" label="Katalog verwalten" onclick={() => app.openArea(a)} /></div>
+    <div class="manage"><Button variant="ghost" icon={a.icon} label="Katalog verwalten" onclick={() => app.openArea(a)} /></div>
   {/each}
 </div>
 
