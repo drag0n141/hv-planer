@@ -27,7 +27,7 @@ export function createApiRouter(db, config) {
 
   // Remember users so they can be selected as share targets
   r.use((req, _res, next) => {
-    db.upsertUser({ sub: req.user.sub, name: req.user.name, email: req.user.email });
+    db.upsertUser({ sub: req.user.sub, name: req.user.name, email: req.user.email, admin: req.user.groupAdmin });
     next();
   });
 
@@ -206,6 +206,32 @@ export function createApiRouter(db, config) {
     if (current.builtin) return res.status(400).json({ error: "Eingebaute Geräte lassen sich nur ausblenden." });
     db.deleteCatalogEntry(current.id);
     res.json({ ok: true });
+  });
+
+  // ----- User management (admins only) -----
+  r.get("/admin/users", requireAdmin, (_req, res) => {
+    res.json(db.listAccounts());
+  });
+
+  // Names and dates only; the plans themselves stay private to their owner.
+  r.get("/admin/users/:sub/plans", requireAdmin, (req, res) => {
+    const sub = String(req.params.sub);
+    if (!db.getUser(sub)) return res.status(404).json({ error: "not found" });
+    res.json(db.listOwnedPlans(sub));
+  });
+
+  r.patch("/admin/users/:sub", requireAdmin, (req, res) => {
+    const sub = String(req.params.sub);
+    const { admin, blocked } = req.body ?? {};
+    const valid = (v) => v === undefined || typeof v === "boolean";
+    if (!valid(admin) || !valid(blocked) || (admin === undefined && blocked === undefined)) {
+      return res.status(400).json({ error: "admin oder blocked muss true oder false sein" });
+    }
+    if (!db.getUser(sub)) return res.status(404).json({ error: "not found" });
+    // Whoever acts here stays an admin, so there is always at least one left.
+    if (sub === req.user.sub) return res.status(400).json({ error: "Den eigenen Zugang kannst du nicht ändern." });
+    db.updateAccount(sub, { admin, blocked });
+    res.json(db.listAccounts().find((u) => u.sub === sub));
   });
 
   // Unknown API paths: JSON instead of HTML

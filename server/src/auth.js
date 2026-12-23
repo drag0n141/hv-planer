@@ -7,6 +7,8 @@ const SESSION_COOKIE = "hv_session";
 const STATE_COOKIE = "hv_oidc_state";
 const STATE_COOKIE_PATH = "/api/auth/oidc";
 
+const BLOCKED = "Dein Zugang ist gesperrt. Bitte wende dich an einen Administrator.";
+
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -100,7 +102,7 @@ h1{font-size:20px;margin:0 0 10px}.err{color:#a83232}.btn{display:inline-block;m
  * OIDC discovery happens lazily on the first login so the server also
  * starts while the identity provider is unreachable.
  */
-export function setupAuth(app, config, log = console) {
+export function setupAuth(app, config, db, log = console) {
   const { oidc: oc } = config;
   const secure = config.secureCookies;
   const now = () => Math.floor(Date.now() / 1000);
@@ -224,6 +226,7 @@ export function setupAuth(app, config, log = console) {
         if (!claims.sub || !claims.email) {
           return toLogin(res, { error: `${oc.providerName} hat die Pflicht-Claims (email, sub) nicht geliefert.`, status: "400" });
         }
+        if (db.getAccount(String(claims.sub))?.blocked) return toLogin(res, { error: BLOCKED });
         const exchangeCode = store.createExchangeCode({
           user: {
             sub: claims.sub,
@@ -247,7 +250,9 @@ export function setupAuth(app, config, log = console) {
       if (!result) {
         return res.status(400).json({ error: "Ungültiger oder abgelaufener Login-Code. Bitte erneut anmelden." });
       }
+      if (db.getAccount(String(result.user.sub))?.blocked) return res.status(403).json({ error: BLOCKED });
       const user = issueSession(res, result.user);
+      db.recordLogin(user);
       res.set("Cache-Control", "no-store").json({
         redirectUrl: result.redirectUrl,
         user: { name: user.name, email: user.email },
@@ -258,12 +263,19 @@ export function setupAuth(app, config, log = console) {
   /** Sets req.user or answers with 401 or a redirect to the login page. */
   function requireAuth(req, res, next) {
     if (config.authDisabled) {
-      req.user = { sub: "dev", name: "Entwicklung", email: "", admin: true };
+      req.user = { sub: "dev", name: "Entwicklung", email: "", admin: true, groupAdmin: true };
       return next();
     }
     const session = verify(parseCookies(req.headers.cookie)[SESSION_COOKIE], config.sessionSecret, "session");
     if (session) {
-      req.user = session;
+      // Role and blocking come from the database so changes take effect immediately.
+      // The session only fills in for users whose role has not been stored yet.
+      const account = db.getAccount(session.sub);
+      if (account?.blocked) {
+        if (req.path.startsWith("/api/")) return res.status(403).json({ error: BLOCKED });
+        return toLogin(res, { error: BLOCKED });
+      }
+      req.user = { ...session, admin: account?.localAdmin === true || (account?.groupAdmin ?? session.admin === true), groupAdmin: session.admin === true };
       // Sliding lifetime: renew the cookie when less than half the time is left.
       if (session.exp - now() < config.sessionTtlSeconds / 2) issueSession(res, session);
       return next();
