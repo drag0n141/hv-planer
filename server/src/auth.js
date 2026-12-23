@@ -1,14 +1,12 @@
 import express from "express";
 import * as oidc from "openid-client";
+import { loginPage } from "./login-page.js";
 import { OidcStateStore } from "./oidc-state.js";
 import { clearCookie, parseCookies, setCookie, sign, verify } from "./session.js";
 
 const SESSION_COOKIE = "hv_session";
 const STATE_COOKIE = "hv_oidc_state";
 const STATE_COOKIE_PATH = "/api/auth/oidc";
-
-const esc = (s) =>
-  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /**
  * Protection against cross-site requests: browsers do not set the header for forms
@@ -54,37 +52,6 @@ export function isAdmin(claims, { adminGroup, groupsClaim }) {
 export function requireAdmin(req, res, next) {
   if (req.user?.admin !== true) return res.status(403).json({ error: "Nur für Administratoren." });
   next();
-}
-
-function loginPage(providerName) {
-  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HV-Planer – Anmeldung</title>
-<style>body{font-family:system-ui,sans-serif;background:#f4f5f7;color:#20242a;display:grid;place-items:center;min-height:100vh;margin:0}
-main{background:#fff;border:1px solid #c9ced6;border-radius:12px;padding:28px 32px;max-width:460px}
-h1{font-size:20px;margin:0 0 10px}.err{color:#a83232}.btn{display:inline-block;margin-top:12px;padding:9px 16px;border-radius:6px;background:#2f5f9f;color:#fff;text-decoration:none}</style></head>
-<body><main><h1>HV-Planer</h1><p id="msg"></p><a id="btn" class="btn" href="#" hidden>Mit ${esc(providerName)} anmelden</a>
-<script>
-(function(){
-  var p=new URLSearchParams(location.search),msg=document.getElementById("msg"),btn=document.getElementById("btn");
-  var redirect=p.get("redirect")||"/";
-  var start="/api/auth/oidc/initiate?redirect="+encodeURIComponent(redirect);
-  btn.href=start;
-  function show(text,isErr){msg.textContent=text;msg.className=isErr?"err":"";btn.hidden=false}
-  if(p.get("code")){
-    msg.textContent="Anmeldung wird abgeschlossen …";
-    fetch("/api/auth/oidc/exchange",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-HV-Client":"1"},body:JSON.stringify({code:p.get("code")})})
-      .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j})})
-      .then(function(j){location.replace(j.redirectUrl||"/")})
-      .catch(function(e){show(e.message,true)});
-  }else if(p.get("error")){
-    show(p.get("error"),true);
-  }else if(p.get("loggedout")){
-    show("Du bist abgemeldet.",false);
-  }else{
-    location.replace(start);
-  }
-})();
-</script></main></body></html>`;
 }
 
 /**
@@ -143,9 +110,17 @@ export function setupAuth(app, config, log = console) {
   const toLogin = (res, params) => res.redirect(`/login?${new URLSearchParams(params)}`);
 
   // ----- public routes -----
-  app.get("/login", (_req, res) => {
+  app.get("/login", (req, res) => {
     if (config.authDisabled) return res.redirect("/");
-    res.set("Cache-Control", "no-store").type("html").send(loginPage(oc.providerName));
+    const { code, error, loggedout, redirect } = req.query;
+    const state = code ? "pending" : error ? "error" : loggedout ? "loggedout" : "idle";
+    const html = loginPage({
+      providerName: oc.providerName,
+      redirect: safeRedirect(redirect, config.appUrl),
+      state,
+      error: state === "error" ? String(error).slice(0, 300) : "",
+    });
+    res.set("Cache-Control", "no-store").type("html").send(html);
   });
 
   app.get("/api/auth/oidc/config", (_req, res) => {
