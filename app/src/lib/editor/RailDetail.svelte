@@ -98,7 +98,7 @@
 </script>
 
 {#if target}
-  <section class="detail no-print" class:covered={editor.sheet} aria-label="Detailansicht Hutschiene">
+  <section class="detail no-print" class:covered={editor.sheet || !editor.selectedDevice} aria-label="Detailansicht Hutschiene">
     <header>
       <h3 class="grow">Detailansicht · Feld {target.field + 1} · Reihe {target.row + 1}</h3>
       <Button variant="ghost" icon="close" iconOnly label="Detailansicht ausblenden" onclick={() => editor.setShowDetail(false)} />

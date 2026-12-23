@@ -572,14 +572,15 @@
     }
   }
 
-  /* Tablet: properties as a floating column on the right */
+  /* Tablet: properties as a column over the right edge of the work area */
   @media (min-width: 700px) {
     .right {
-      inset: auto var(--s3) var(--s3) auto;
+      position: absolute;
+      inset: 0 0 0 auto;
       width: 360px;
-      max-height: min(70dvh, 640px);
-      border-radius: var(--radius-lg);
-      border-bottom: 1px solid var(--border);
+      max-height: none;
+      border-width: 0 0 0 1px;
+      border-radius: 0;
     }
     .wide-only {
       display: inline;

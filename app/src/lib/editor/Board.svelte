@@ -114,13 +114,17 @@
       // Keep the top-left corner and the scale; only the visible area grows or shrinks
       // (e.g. when the rail detail panel opens below the board).
       const keepScale = cw / vb.w;
+      const ch0 = ch;
       cw = width;
       ch = height;
       if (first) {
         fitted = true;
         if (!restoreView()) initialFit();
       } else {
+        const shrunk = height < ch0;
         vb = { x: vb.x, y: vb.y, w: width / keepScale, h: height / keepScale };
+        // The detail view opened below and took room: do not let it push the device under the bar.
+        if (shrunk && sheetCovers() && editor.selectedDevice) reveal();
       }
     });
     ro.observe(host);
@@ -131,21 +135,44 @@
   $effect(() => {
     if (!editor.focusTick) return;
     // Only react to an explicit request, not to every plan change or move.
-    untrack(() => {
-      const d = editor.selectedDevice;
-      if (!d) return;
-      const x = railX(d.field) + d.x + d.width / 2;
-      const y = railY(d.row) + DEV_H / 2;
-      const { w: fw, h: fh } = uncovered();
-      const inside = x > vb.x + 10 && x < vb.x + vb.w * fw - 10 && y > vb.y + 10 && y < vb.y + vb.h * fh - 10;
-      if (!inside) vb = { ...vb, x: x - (vb.w * fw) / 2, y: y - (vb.h * fh) / 2 };
-    });
+    untrack(reveal);
   });
+
+  function reveal() {
+    const d = editor.selectedDevice;
+    if (!d) return;
+    const x = railX(d.field) + d.x + d.width / 2;
+    const y = railY(d.row) + DEV_H / 2;
+    const { w: fw, h: fh } = uncovered();
+    const inside = x > vb.x + 10 && x < vb.x + vb.w * fw - 10 && y > vb.y + 10 && y < vb.y + vb.h * fh - 10;
+    if (inside) return;
+    if (editor.sheet && besideSheet()) {
+      // Only as far sideways as needed, and back again when the properties close.
+      const right = railX(d.field) + d.x + d.width + 6;
+      const nx = Math.max(vb.x, right - vb.w * fw);
+      const cy = y > vb.y + 10 && y < vb.y + vb.h - 10 ? vb.y : y - vb.h / 2;
+      beforeSheet ??= { x: vb.x, y: vb.y };
+      vb = { ...vb, x: Math.min(nx, railX(d.field) + d.x - 6), y: cy };
+      return;
+    }
+    vb = { ...vb, x: x - (vb.w * fw) / 2, y: y - (vb.h * fh) / 2 };
+  }
 
   /** Approximate height of the compact device bar in pixels. */
   const BAR_PX = 120;
-  /** Width of the floating properties on tablets including the margin. */
-  const PANEL_PX = 384;
+  /** Position before the cabinet made way for the properties. */
+  let beforeSheet: { x: number; y: number } | null = null;
+  $effect(() => {
+    if (editor.sheet) return;
+    untrack(() => {
+      if (beforeSheet) vb = { ...vb, ...beforeSheet };
+      beforeSheet = null;
+    });
+  });
+
+  /** Width of the properties column on tablets. */
+  const PANEL_PX = 360;
+  const besideSheet = () => innerWidth >= 700 && innerWidth < 1100;
   /** Below the three-column layout the properties or the device bar lie on top of the cabinet. */
   const sheetCovers = () => innerWidth < 1100;
   /** Share of the cabinet view, from the top left, that properties and device bar leave free. */

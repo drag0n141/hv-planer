@@ -42,11 +42,10 @@
       box-shadow: var(--shadow);
     }
   }
-  /* Tablet: floating card beside the zoom buttons */
+  /* Tablet: floating card that fills the width up to the zoom buttons */
   @media (min-width: 700px) and (max-width: 1099px) {
     .bar {
-      inset: auto auto calc(var(--s3) + env(safe-area-inset-bottom)) var(--s3);
-      width: 480px;
+      inset: auto calc(var(--tap) + 2 * var(--s1) + 2 * var(--s3)) calc(var(--s3) + env(safe-area-inset-bottom)) var(--s3);
       padding-bottom: var(--s3);
       border-radius: var(--radius-lg);
     }
@@ -67,5 +66,14 @@
   }
   .actions :global(.btn:first-child) {
     flex: 1;
+  }
+  /* Wider screens: all buttons share the width */
+  @media (min-width: 700px) {
+    .actions :global(.btn) {
+      flex: 1;
+    }
+    .actions :global(.btn:first-child) {
+      flex: 2;
+    }
   }
 </style>
