@@ -48,6 +48,12 @@ export class Editor {
   selection = $state<Selection>(null);
   /** Device from the palette that is placed next. */
   placing = $state.raw<DeviceDef | null>(null);
+  /** The selected device moves to the position tapped next. */
+  moving = $state(false);
+  /** A device is being dragged by touch: overlays make way for the cabinet. */
+  dragging = $state(false);
+  /** Phones: properties sheet opened from the compact device bar. */
+  sheet = $state(false);
   editing = $state(false);
   view = $state<View>("board");
   query = $state("");
@@ -108,8 +114,9 @@ export class Editor {
     this.plan = emptyPlan();
     this.meta = null;
     this.legacy = false;
-    this.selection = null;
+    this.select(null);
     this.placing = null;
+    this.dragging = false;
     this.view = "board";
     this.query = "";
     this.saveState = "saved";
@@ -207,7 +214,7 @@ export class Editor {
     this.plan = plan;
     this.lastKey = "";
     const s = this.selection;
-    if (s?.kind === "device" && !plan.devices.some((d) => d.id === s.id)) this.selection = null;
+    if (s?.kind === "device" && !plan.devices.some((d) => d.id === s.id)) this.select(null);
     this.schedule();
   }
 
@@ -215,6 +222,8 @@ export class Editor {
 
   select(sel: Selection, { focus = this.autoJump }: { focus?: boolean } = {}) {
     this.selection = sel;
+    this.moving = false;
+    if (sel?.kind !== "device") this.sheet = false;
     if (focus && sel?.kind === "device") this.focusTick++;
   }
 
@@ -237,28 +246,56 @@ export class Editor {
     this.select({ kind: "device", id }, opts);
   }
 
-  /** select = false keeps the selection empty so no sheet covers the cabinet on phones. */
-  place(field: number, row: number, x: number, { select = true } = {}) {
+  /** Phones: show all properties of the selected device and keep it visible above the sheet. */
+  openSheet() {
+    this.sheet = true;
+    this.focusTick++;
+  }
+
+  startMoving() {
+    this.placing = null;
+    this.moving = this.selectedDevice != null;
+  }
+
+  /** Moves the selected device so that its centre is at x. Stays active if there is no room. */
+  moveSelectedTo(field: number, row: number, x: number) {
+    const d = this.selectedDevice;
+    if (d && !this.move(d.id, field, row, x - d.width / 2)) return;
+    this.moving = false;
+  }
+
+  place(field: number, row: number, x: number) {
     if (!this.placing) return;
     const r = ops.placeDevice(this.plan, this.placing, field, row, x);
     if (!r) return feedback.toast("Nicht genug Platz auf dieser Reihe.", "error");
     this.commit(r.plan);
-    this.select(select ? { kind: "device", id: r.id } : null);
+    this.select({ kind: "device", id: r.id });
   }
 
-  move(id: string, field: number, row: number, x: number) {
+  move(id: string, field: number, row: number, x: number): boolean {
     const next = ops.moveDevice(this.plan, id, field, row, x);
     if (!next) feedback.toast("Nicht genug Platz auf dieser Reihe.", "error");
     else this.commit(next);
+    return next != null;
+  }
+
+  /** Position one grid step further; null if it is occupied or outside the row. */
+  private nudged(dir: -1 | 1): number | null {
+    const d = this.selectedDevice;
+    if (!d) return null;
+    const x = d.x + dir * (ops.usesTE(this.wiring.def(d)) ? 18 : 0.5);
+    return ops.isFree(this.plan, d.field, d.row, x, d.width, d.id) ? x : null;
+  }
+
+  canNudge(dir: -1 | 1) {
+    return this.nudged(dir) != null;
   }
 
   /** Moves the selected device by one grid step. */
   nudge(dir: -1 | 1) {
     const d = this.selectedDevice;
-    if (!d) return;
-    const step = ops.usesTE(this.wiring.def(d)) ? 18 : 0.5;
-    const x = d.x + dir * step;
-    if (ops.isFree(this.plan, d.field, d.row, x, d.width, d.id)) this.commit(ops.updateDevice(this.plan, d.id, { x: Math.round(x * 10) / 10 }), `nudge:${d.id}`);
+    const x = this.nudged(dir);
+    if (d && x != null) this.commit(ops.updateDevice(this.plan, d.id, { x: Math.round(x * 10) / 10 }), `nudge:${d.id}`);
   }
 
   patch(id: string, patch: Parameters<typeof ops.updateDevice>[2], key = "") {
@@ -275,7 +312,7 @@ export class Editor {
     const d = this.selectedDevice;
     if (!d) return;
     this.commit(ops.removeDevice(this.plan, d.id));
-    this.selection = null;
+    this.select(null);
   }
 
   duplicateSelected() {
@@ -309,7 +346,7 @@ export class Editor {
 
   clear() {
     this.commit(ops.clearPlan(this.plan));
-    this.selection = null;
+    this.select(null);
     this.placing = null;
   }
 
