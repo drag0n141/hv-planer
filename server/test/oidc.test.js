@@ -245,12 +245,12 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
 
         // 6. Abmelden: auch eine Kopie des Cookies gilt danach nicht mehr
         const copy = { headers: { Cookie: `hv_session=${jar.get("hv_session")}` } };
-        assert.equal((await fetch(`${base}/api/me`, copy)).status, 200);
+        assert.equal((await request(new Jar(), `${base}/api/me`, copy)).status, 200);
         const out = await request(jar, `${base}/api/auth/logout`, { method: "POST", headers: { "X-HV-Client": "1" } });
         assert.equal(out.status, 200);
         assert.equal(jar.get("hv_session"), undefined);
         assert.equal((await request(jar, `${base}/api/me`)).status, 401);
-        assert.equal((await fetch(`${base}/api/me`, copy)).status, 401);
+        assert.equal((await request(new Jar(), `${base}/api/me`, copy)).status, 401);
       } finally {
         await stopApp(a);
       }
@@ -393,7 +393,7 @@ describe("OIDC-Anmeldung gegen Test-Provider", () => {
       const jar = new Jar();
       const { callbackUrl } = await startLogin(jar, "alice");
       for (let i = 0; i < 5100; i += 100) {
-        await Promise.all(Array.from({ length: 100 }, () => fetch(`${base}/api/auth/oidc/initiate`, { redirect: "manual" }).then((r) => r.arrayBuffer())));
+        await Promise.all(Array.from({ length: 100 }, () => request(new Jar(), `${base}/api/auth/oidc/initiate`).then((r) => r.arrayBuffer())));
       }
       assert.equal((await finishLogin(jar, callbackUrl)).ex.status, 200);
     } finally {
