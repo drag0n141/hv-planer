@@ -1,103 +1,127 @@
 import assert from "node:assert/strict";
-import http from "node:http";
 import { after, before, describe, test } from "node:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { SignJWT, exportJWK, generateKeyPair } from "jose";
-import { loadConfig } from "../src/config.js";
 import { client, samplePlan, sessionCookie, startApp } from "./helpers.js";
 
 /** Needs the bundled plan logic: cd app && npm run build:domain */
 describe("MCP-Endpunkt", () => {
-  const GATEWAY = "mcp-gateway";
-  let idp, issuer, keys, foreign, app;
+  let app;
 
-  const token = (sub, { aud = [GATEWAY, issuer], iss = issuer, key = keys.privateKey, exp = "5m" } = {}) =>
-    new SignJWT({ client_id: GATEWAY }).setProtectedHeader({ alg: "RS256", kid: "k1", typ: "at+jwt" }).setSubject(sub).setIssuer(iss).setAudience(aud).setIssuedAt().setExpirationTime(exp).sign(key);
-
-  const post = (headers = {}, base = app.base) =>
-    fetch(`${base}/mcp`, {
+  const post = (headers = {}) =>
+    fetch(`${app.base}/mcp`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", ...headers },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
     });
-  const bearer = (t) => ({ Authorization: `Bearer ${t}` });
+
+  /** The app as the signed-in user sees it. */
+  const api = (sub) => client(app.base, sessionCookie(sub, `Nutzer ${sub}`));
+  async function createKey(sub, read_only = false) {
+    const r = await api(sub)("POST", "/api/keys", { name: "Test", read_only });
+    assert.equal(r.status, 201);
+    return r.json;
+  }
 
   /** Calls tools like a real client; returns the parsed answer or throws the tool's message. */
-  async function connect(sub) {
+  async function connect(sub, { readOnly = false } = {}) {
     const mcp = new Client({ name: "test", version: "1" });
-    await mcp.connect(new StreamableHTTPClientTransport(new URL(`${app.base}/mcp`), { requestInit: { headers: bearer(await token(sub)) } }));
+    const { key } = await createKey(sub, readOnly);
+    await mcp.connect(new StreamableHTTPClientTransport(new URL(`${app.base}/mcp`), { requestInit: { headers: { "X-API-Key": key } } }));
     const call = async (name, args = {}) => {
       const r = await mcp.callTool({ name, arguments: args });
       if (r.isError) throw new Error(r.content[0].text);
       return JSON.parse(r.content[0].text);
     };
-    return { mcp, call };
+    const names = async () => (await mcp.listTools()).tools.map((t) => t.name);
+    return { mcp, call, names };
   }
 
-  const signIn = (sub) => app.db.recordLogin({ sub, name: `Nutzer ${sub}`, email: "", admin: false });
-
   before(async () => {
-    keys = await generateKeyPair("RS256");
-    foreign = await generateKeyPair("RS256");
-    const jwk = { ...(await exportJWK(keys.publicKey)), kid: "k1", alg: "RS256", use: "sig" };
-    idp = http.createServer((req, res) => {
-      const body = req.url.startsWith("/.well-known")
-        ? { issuer, jwks_uri: `${issuer}/jwks`, authorization_endpoint: `${issuer}/a`, token_endpoint: `${issuer}/t`, response_types_supported: ["code"], subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"] }
-        : { keys: [jwk] };
-      res.setHeader("Content-Type", "application/json").end(JSON.stringify(body));
-    });
-    await new Promise((r) => idp.listen(0, "127.0.0.1", r));
-    issuer = `http://127.0.0.1:${idp.address().port}`;
     // The usual history interval, to see that MCP edits are recorded regardless of it
-    app = await startApp({ OIDC_ISSUER_URL: issuer, OIDC_ALLOW_HTTP: "true", MCP_TOKEN_AUDIENCE: GATEWAY, HISTORY_MIN_INTERVAL_MINUTES: "10" });
-    for (const sub of ["anna", "ben", "carl", "gesperrt"]) signIn(sub);
-    app.db.updateAccount("gesperrt", { blocked: true });
+    app = await startApp({ HISTORY_MIN_INTERVAL_MINUTES: "10" });
+    for (const sub of ["anna", "ben", "chef"]) app.db.recordLogin({ sub, name: `Nutzer ${sub}`, email: "", admin: sub === "chef" });
   });
-  after(async () => {
-    await app.close();
-    idp.closeAllConnections();
-    await new Promise((r) => idp.close(r));
-  });
+  after(() => app.close());
 
-  test("ist ohne MCP_TOKEN_AUDIENCE abgeschaltet", async () => {
-    const off = await startApp();
-    assert.equal((await post(bearer(await token("anna")), off.base)).status, 401);
-    assert.equal(off.config.mcp.enabled, false);
-    await off.close();
-  });
-
-  test("lehnt den Issuer als Audience ab", () => {
-    const env = { APP_URL: "http://a", OIDC_ISSUER_URL: "https://idp.example/", OIDC_CLIENT_ID: "x", SESSION_SECRET: "s".repeat(32) };
-    assert.throws(() => loadConfig({ ...env, MCP_TOKEN_AUDIENCE: "gw,https://idp.example" }), /nicht der Issuer/);
-  });
-
-  test("verlangt ein gültiges Token für das Gateway", async () => {
+  test("verlangt einen gültigen Schlüssel", async () => {
+    const { key } = await createKey("anna");
     assert.equal((await post()).status, 401);
     assert.equal((await post({ Cookie: sessionCookie("anna") })).status, 401, "Sitzungs-Cookie zählt nicht");
-    assert.equal((await post(bearer("quatsch"))).status, 401);
-    assert.equal((await post(bearer(await token("anna", { aud: ["andere-app", issuer] })))).status, 401, "Token einer anderen App");
-    assert.equal((await post(bearer(await token("anna", { iss: "http://evil" })))).status, 401);
-    assert.equal((await post(bearer(await token("anna", { key: foreign.privateKey })))).status, 401, "fremder Schlüssel");
-    assert.equal((await post(bearer(await token("anna", { exp: "-5m" })))).status, 401, "abgelaufen");
-    assert.equal((await post(bearer(await token("anna")))).status, 200);
+    assert.equal((await post({ "X-API-Key": "hvp_falsch" })).status, 401);
+    assert.equal((await post({ "X-API-Key": key })).status, 200);
+    assert.equal((await post({ Authorization: `Bearer ${key}` })).status, 200);
+    assert.equal((await post({ "X-API-Key": key, Origin: "http://evil.example" })).status, 403);
+    assert.equal((await client(app.base)("GET", "/api/plans", undefined, { "X-API-Key": key, Authorization: `Bearer ${key}` })).status, 401, "gilt nur für MCP");
   });
 
-  test("lässt nur bekannte, nicht gesperrte Nutzer zu", async () => {
-    assert.equal((await post(bearer(await token("niemand")))).status, 403);
-    assert.equal((await post(bearer(await token("gesperrt")))).status, 403);
-    assert.equal((await post({ ...bearer(await token("anna")), Origin: "http://evil.example" })).status, 403);
+  test("Schlüssel verwalten: nur eigene, nur einmal sichtbar, sofort widerrufen", async () => {
+    const created = await createKey("ben", true);
+    const [listed] = (await api("ben")("GET", "/api/keys")).json;
+    assert.deepEqual([listed.name, listed.read_only, listed.last_used], ["Test", true, null]);
+    assert.ok(!JSON.stringify(listed).includes(created.key) && !("hash" in listed));
+    assert.ok(!app.db.raw.prepare("SELECT * FROM api_keys").all().some((r) => Object.values(r).includes(created.key)));
+    assert.equal((await post({ "X-API-Key": created.key })).status, 200);
+    assert.ok((await api("ben")("GET", "/api/keys")).json[0].last_used);
+    assert.equal((await api("anna")("DELETE", `/api/keys/${created.id}`)).status, 404);
+    assert.equal((await api("ben")("DELETE", `/api/keys/${created.id}`)).status, 200);
+    assert.equal((await post({ "X-API-Key": created.key })).status, 401);
+    assert.equal((await api("ben")("POST", "/api/keys", { name: " ", read_only: true })).status, 400);
+    assert.equal((await api("ben")("POST", "/api/keys", { name: "x" })).status, 400);
   });
 
-  test("meldet einen nicht erreichbaren Provider als 503", async () => {
-    const down = await startApp({ OIDC_ISSUER_URL: "http://127.0.0.1:1", OIDC_ALLOW_HTTP: "true", MCP_TOKEN_AUDIENCE: GATEWAY });
-    assert.equal((await post(bearer(await token("anna")), down.base)).status, 503);
-    await down.close();
+  test("gesperrte Nutzer verlieren den Zugriff sofort", async () => {
+    const { key } = await createKey("ben");
+    app.db.updateAccount("ben", { blocked: true });
+    assert.equal((await post({ "X-API-Key": key })).status, 403);
+    app.db.updateAccount("ben", { blocked: false });
+    assert.equal((await post({ "X-API-Key": key })).status, 200);
+  });
+
+  test("Schlüssel nur zum Lesen bieten keine Werkzeuge zum Schreiben an", async () => {
+    const { names, call } = await connect("chef", { readOnly: true });
+    assert.deepEqual((await names()).filter((n) => /create|edit|update|delete/.test(n)), []);
+    await assert.rejects(call("create_plan", { name: "x" }));
+  });
+
+  test("Katalog pflegen dürfen nur Administratoren", async () => {
+    const anna = await connect("anna");
+    assert.deepEqual((await anna.names()).filter((n) => /(create|update|delete)_catalog/.test(n)), []);
+
+    const { call } = await connect("chef");
+    const def = {
+      label: "Dimmer",
+      category: "Steuerung",
+      role: "switch",
+      width: { unit: "te", value: 2 },
+      inputs: [{ id: "L", kind: "L" }],
+      outputs: [{ id: "OUT", kind: "L", from: "L", max: 1 }],
+    };
+    const { id: catalog_id } = await call("create_catalog_device", def);
+    assert.equal((await anna.call("list_catalog", { query: "dimmer" }))[0].catalog_id, catalog_id);
+    await assert.rejects(call("create_catalog_device", { ...def, outputs: [{ id: "OUT", kind: "L", from: "X", max: 1 }] }), /unbekannten Eingang/);
+
+    const changed = await call("update_catalog_device", { catalog_id, tech: "300 W", hidden: true });
+    assert.deepEqual([changed.label, changed.tech, changed.inputs.length, changed.hidden], ["Dimmer", "300 W", 1, true]);
+    assert.deepEqual(await anna.call("list_catalog", { query: "dimmer" }), []);
+    await assert.rejects(anna.call("get_catalog_device", { catalog_id }), /does not exist/);
+    assert.equal((await call("list_catalog", { query: "dimmer" }))[0].hidden, true);
+
+    await assert.rejects(call("update_catalog_device", { catalog_id: "builtin:ls1", label: "x" }), /only be hidden/);
+    await assert.rejects(call("delete_catalog_device", { catalog_id: "builtin:ls1" }), /only be hidden/);
+    assert.equal((await call("update_catalog_device", { catalog_id: "builtin:ls1", hidden: true })).hidden, true);
+    await call("update_catalog_device", { catalog_id: "builtin:ls1", hidden: false });
+    await call("delete_catalog_device", { catalog_id });
+    assert.equal(app.db.getCatalogEntry(catalog_id), null);
+
+    // The right is checked on every request, not when the key was made.
+    app.db.updateAccount("anna", { admin: true });
+    assert.ok((await anna.names()).includes("create_catalog_device"));
+    app.db.updateAccount("anna", { admin: false });
   });
 
   test("Plan anlegen, bearbeiten und auslesen", async () => {
-    const { mcp, call } = await connect("anna");
-    const names = (await mcp.listTools()).tools.map((t) => t.name);
-    assert.ok(names.includes("edit_plan") && !names.some((n) => n.includes("delete")));
+    const { mcp, call, names } = await connect("anna");
+    assert.ok((await names()).includes("edit_plan") && !(await names()).some((n) => n.includes("delete")));
 
     const rcd = (await call("list_catalog", { query: "RCD 4P" }))[0];
     const { plan_id, version } = await call("create_plan", { name: "Haus" });
@@ -131,8 +155,8 @@ describe("MCP-Endpunkt", () => {
   });
 
   test("Rechte und Versionsverlauf wie in der App", async () => {
-    const api = client(app.base, sessionCookie("anna", "Anna"));
-    const { json: created } = await api("POST", "/api/plans", { name: "Geteilt", data: { schema: 2, name: "Geteilt", devices: [] } });
+    const app1 = api("anna");
+    const { json: created } = await app1("POST", "/api/plans", { name: "Geteilt", data: { schema: 2, name: "Geteilt", devices: [] } });
     const plan_id = created.id;
     const edit = (version, name) => ({ plan_id, version, edits: [{ op: "rename_plan", name }] });
     const { call } = await connect("ben");
@@ -144,10 +168,10 @@ describe("MCP-Endpunkt", () => {
     await call("edit_plan", edit(1, "B"));
     await call("edit_plan", edit(2, "C"));
     // The state before the first MCP edit is kept although the plan is seconds old.
-    assert.deepEqual((await api("GET", `/api/plans/${plan_id}/history`)).json.map((h) => h.name), ["Geteilt"]);
-    assert.equal((await api("PUT", `/api/plans/${plan_id}`, { name: "D", version: 1, data: { schema: 2, devices: [] } })).status, 409);
+    assert.deepEqual((await app1("GET", `/api/plans/${plan_id}/history`)).json.map((h) => h.name), ["Geteilt"]);
+    assert.equal((await app1("PUT", `/api/plans/${plan_id}`, { name: "D", version: 1, data: { schema: 2, devices: [] } })).status, 409);
 
-    const old = (await api("POST", "/api/plans", { name: "Alt", data: samplePlan() })).json.id;
+    const old = (await app1("POST", "/api/plans", { name: "Alt", data: samplePlan() })).json.id;
     const anna = await connect("anna");
     assert.equal((await anna.call("get_plan", { plan_id: old })).read_only, true);
     await assert.rejects(anna.call("edit_plan", { ...edit(1, "x"), plan_id: old }), /old format/);

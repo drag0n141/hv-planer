@@ -6,14 +6,17 @@ import type { IconName } from "./ui/Icon.svelte";
  * the open plan, as `/p/<id><path>`. A new area needs an entry here and a page in App.svelte.
  */
 export const AREAS = [
-  { name: "admin", path: "/admin", label: "Gerätekatalog", icon: "grid", adminOnly: true },
-  { name: "users", path: "/admin/users", label: "Benutzer", icon: "users", adminOnly: true },
+  { name: "admin", path: "/admin", label: "Gerätekatalog", icon: "grid", adminOnly: true, quick: true },
+  { name: "users", path: "/admin/users", label: "Benutzer", icon: "users", adminOnly: true, quick: true },
+  { name: "keys", path: "/keys", label: "API-Schlüssel", icon: "key", adminOnly: false, quick: false },
 ] as const satisfies readonly {
   name: string;
   path: string;
   label: string;
   icon: IconName;
   adminOnly: boolean;
+  /** Also as a button in the header, not only in the menu. */
+  quick: boolean;
 }[];
 
 export type Area = (typeof AREAS)[number];

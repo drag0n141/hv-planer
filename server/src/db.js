@@ -44,6 +44,18 @@ CREATE TABLE IF NOT EXISTS revoked_sessions (
   expires_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS api_keys (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_sub   TEXT    NOT NULL,
+  name       TEXT    NOT NULL,
+  hash       TEXT    NOT NULL UNIQUE,
+  hint       TEXT    NOT NULL,
+  read_only  INTEGER NOT NULL,
+  created_at TEXT    NOT NULL,
+  last_used  TEXT
+);
+CREATE INDEX IF NOT EXISTS api_keys_user ON api_keys(user_sub);
+
 CREATE TABLE IF NOT EXISTS plan_shares (
   plan_id    INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
   user_sub   TEXT    NOT NULL,
@@ -144,6 +156,11 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
     revokeSession: db.prepare("INSERT OR IGNORE INTO revoked_sessions (id, expires_at) VALUES (?, ?)"),
     pruneRevoked: db.prepare("DELETE FROM revoked_sessions WHERE expires_at < ?"),
     isRevoked: db.prepare("SELECT 1 FROM revoked_sessions WHERE id = ?"),
+    insertKey: db.prepare("INSERT INTO api_keys (user_sub, name, hash, hint, read_only, created_at) VALUES (?, ?, ?, ?, ?, ?)"),
+    listKeys: db.prepare("SELECT id, name, hint, read_only, created_at, last_used FROM api_keys WHERE user_sub = ? ORDER BY id DESC"),
+    delKey: db.prepare("DELETE FROM api_keys WHERE id = ? AND user_sub = ?"),
+    getKey: db.prepare("SELECT id, user_sub, read_only, last_used FROM api_keys WHERE hash = ?"),
+    touchKey: db.prepare("UPDATE api_keys SET last_used = ? WHERE id = ?"),
     searchUsers: db.prepare(
       `SELECT sub, name, email FROM users
         WHERE sub <> ? AND blocked = 0 AND (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')
@@ -178,6 +195,7 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
     catalogDelete: db.prepare("DELETE FROM catalog WHERE id = ? AND builtin = 0"),
   };
 
+  const apiKey = (row) => ({ ...row, read_only: row.read_only === 1 });
   const entry = (row) => row && { ...JSON.parse(row.def), id: row.id, builtin: row.builtin === 1, hidden: row.hidden === 1 };
 
   function tx(fn) {
@@ -286,6 +304,22 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
       });
     },
     isSessionRevoked: (id) => q.isRevoked.get(id) !== undefined,
+
+    // ----- API keys -----
+    listApiKeys: (sub) => q.listKeys.all(sub).map(apiKey),
+    createApiKey({ sub, name, hash, hint, readOnly }) {
+      const id = Number(q.insertKey.run(sub, name, hash, hint, readOnly ? 1 : 0, new Date().toISOString()).lastInsertRowid);
+      return this.listApiKeys(sub).find((k) => k.id === id);
+    },
+    deleteApiKey: (id, sub) => q.delKey.run(id, sub).changes > 0,
+    /** Finds a key by its hash and notes the use, at most once a minute. */
+    useApiKey(hash) {
+      const row = q.getKey.get(hash);
+      if (!row) return null;
+      const now = new Date();
+      if (!row.last_used || now - Date.parse(row.last_used) >= 60_000) q.touchKey.run(now.toISOString(), row.id);
+      return apiKey(row);
+    },
 
     /** All known users for the admin overview. */
     listAccounts: () =>

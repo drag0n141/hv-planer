@@ -2,6 +2,7 @@ import { pathToFileURL } from "node:url";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { PORT_KINDS, ROLES, SYMBOLS, newDefId, validateDef } from "./catalog.js";
 
 const INSTRUCTIONS = `HV-Planer plans and documents electrical distribution boards. A board has fields (side by side), each with rows (DIN rails); positions on a row are given in TE (modular units of 18 mm), terminal blocks in mm. Fields, rows and TE slots count from 1.
 
@@ -48,6 +49,39 @@ const edit = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("rename_plan"), name: text(120).min(1) }),
 ]);
 
+const inputPort = z.strictObject({
+  id: text(16).min(1).describe("Unique among the inputs, no spaces"),
+  label: text(24).optional(),
+  kind: z.enum(PORT_KINDS).describe("L = any line conductor, L1/L2/L3 = pole of a multi-pole device, ctrl = control input"),
+  bank: text(24).optional().describe("Heading that groups inputs in the app"),
+});
+const outputPort = z.strictObject({
+  id: text(16).min(1).describe("Unique among the outputs, no spaces"),
+  label: text(24).optional(),
+  kind: z.enum(PORT_KINDS.filter((k) => k !== "ctrl")),
+  from: z.string().nullable().describe("ID of the input whose potential it passes on; null = own potential"),
+  max: z.number().int().min(1).max(99).nullable().describe("Most devices it can feed; null = unlimited"),
+});
+const defFields = {
+  label: text(80).min(1),
+  category: text(40).min(1).describe("Use an existing category from list_catalog where one fits"),
+  role: z.enum(ROLES),
+  width: z.strictObject({ unit: z.enum(["te", "mm"]), value: z.number().positive() }).describe("TE in half steps, or mm for terminal blocks"),
+  inputs: z.array(inputPort).max(40),
+  outputs: z.array(outputPort).max(80),
+};
+const defOptions = {
+  tech: text(80).optional().describe("Default technical data, e.g. B16 A"),
+  symbol: z.enum(SYMBOLS).nullable().optional().describe("Circuit diagram symbol; null derives it from the role"),
+  permutable: z.boolean().optional().describe("Line conductors may be connected to L1/L2/L3 in any order"),
+  placeholder: z.boolean().optional().describe("Not listed in the bill of materials"),
+  resizable: z.boolean().optional(),
+  busbarFed: z.boolean().optional().describe("Takes its line conductors from the busbar while unwired, like a breaker"),
+  busbarFeed: z.boolean().optional().describe("Feeds the busbar to its right, like an RCD"),
+  hidden: z.boolean().optional().describe("Hidden devices cannot be added to plans"),
+};
+const catalogId = text(80).min(1).describe("catalog_id from list_catalog");
+
 /** A message for the model, as opposed to an internal error. */
 class ToolError extends Error {}
 
@@ -68,9 +102,23 @@ function createServer(user, { db, config, domain, log }) {
     return { row, access, plan, legacy };
   }
 
-  const head = ({ row, access, legacy }) => ({ plan_id: row.id, name: row.name, version: row.version, permission: access, read_only: legacy || access === "viewer" });
+  const head = ({ row, access, legacy }) => ({ plan_id: row.id, name: row.name, version: row.version, permission: access, read_only: user.readOnly || legacy || access === "viewer" });
 
+  const canWrite = !user.readOnly;
+  const catalogEntry = (wanted) => {
+    const e = db.getCatalogEntry(wanted);
+    if (!e || (e.hidden && !user.admin)) throw new ToolError(`Catalog entry "${wanted}" does not exist.`);
+    return e;
+  };
+  const checkedDef = (body) => {
+    const v = validateDef(body);
+    if (v.error) throw new ToolError(`${v.error} Nothing was saved.`);
+    return v.def;
+  };
+
+  /** Tools the key may not use are not offered at all. */
   function tool(name, { title, description, input, readOnly = true, destructive = false }, run) {
+    if (!readOnly && !canWrite) return;
     server.registerTool(
       name,
       { title, description, inputSchema: z.strictObject(input), annotations: { readOnlyHint: readOnly, destructiveHint: destructive, openWorldHint: false } },
@@ -168,9 +216,15 @@ function createServer(user, { db, config, domain, log }) {
     ({ query }) => {
       const q = (query ?? "").toLocaleLowerCase("de");
       return catalog()
-        .filter((d) => !d.hidden && [d.label, d.tech, d.category].some((t) => t.toLocaleLowerCase("de").includes(q)))
-        .map(domain.describeDef);
+        .filter((d) => (!d.hidden || user.admin) && [d.label, d.tech, d.category].some((t) => t.toLocaleLowerCase("de").includes(q)))
+        .map((d) => ({ ...domain.describeDef(d), builtin: d.builtin, ...(d.hidden ? { hidden: true } : {}) }));
     }
+  );
+
+  tool(
+    "get_catalog_device",
+    { title: "Read catalog device", description: "Returns the full definition of a device type with all terminal details.", input: { catalog_id: catalogId } },
+    ({ catalog_id }) => catalogEntry(catalog_id)
   );
 
   tool(
@@ -222,6 +276,58 @@ function createServer(user, { db, config, domain, log }) {
       if (saved.status === "missing") throw new ToolError(`Plan ${plan_id} no longer exists.`);
       if (saved.status === "conflict") throw conflict(saved.version);
       return { ...result, version: saved.version, saved: true };
+    }
+  );
+
+  // ----- Device catalog: the same right as in the app, where only admins maintain it -----
+  if (!user.admin) return server;
+
+  tool(
+    "create_catalog_device",
+    {
+      title: "Create catalog device",
+      description: "Adds a custom device type to the catalog, for all users. Look at a similar built-in device with get_catalog_device first.",
+      input: { ...defFields, ...defOptions },
+      readOnly: false,
+    },
+    ({ hidden, ...def }) => db.createCatalogEntry(newDefId(), checkedDef(def), hidden === true)
+  );
+
+  tool(
+    "update_catalog_device",
+    {
+      title: "Change catalog device",
+      description:
+        "Changes a custom device type for all users. Fields left out stay as they are; inputs and outputs are replaced as a whole. Built-in devices cannot be changed, only hidden or shown. Existing plans keep the definition they were made with.",
+      input: { catalog_id: catalogId, ...z.strictObject(defFields).partial().shape, ...defOptions },
+      readOnly: false,
+      destructive: true,
+    },
+    ({ catalog_id, ...change }) => {
+      const current = catalogEntry(catalog_id);
+      const hidden = change.hidden ?? current.hidden;
+      if (current.builtin) {
+        if (Object.keys(change).some((k) => k !== "hidden")) throw new ToolError("Built-in devices can only be hidden or shown. Create a custom device as a copy instead. Nothing was saved.");
+        return db.setCatalogHidden(current.id, hidden);
+      }
+      return db.updateCatalogEntry(current.id, checkedDef({ ...current, ...change }), hidden);
+    }
+  );
+
+  tool(
+    "delete_catalog_device",
+    {
+      title: "Delete catalog device",
+      description: "Deletes a custom device type for all users; this cannot be undone, hiding it can. Existing plans keep their devices. Ask the user before deleting.",
+      input: { catalog_id: catalogId },
+      readOnly: false,
+      destructive: true,
+    },
+    ({ catalog_id }) => {
+      const current = catalogEntry(catalog_id);
+      if (current.builtin) throw new ToolError("Built-in devices can only be hidden.");
+      db.deleteCatalogEntry(current.id);
+      return { catalog_id: current.id, deleted: true };
     }
   );
 

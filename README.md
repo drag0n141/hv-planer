@@ -9,7 +9,7 @@ the device list, logic plan, circuit diagram and bill of materials from the same
 - **Sign-in through your identity provider** (OIDC), with roles and blocking managed in the app
 - **Autosave, version history and sharing**, with conflict detection when two people edit the same plan
 - **Works on desktop, tablet and phone**
-- **MCP server**, so AI assistants can read and edit plans with the rights of their user
+- **MCP server**, so AI assistants can read and edit plans, with API keys per user
 
 The interface is in German.
 
@@ -108,7 +108,6 @@ All settings are environment variables, see [`.env.example`](.env.example).
 | `OIDC_ADMIN_GROUP` | – | Members of this group are admins. Empty = no admins by group |
 | `OIDC_GROUPS_CLAIM` | `groups` | Claim (ID token or UserInfo) that lists the user's groups |
 | `SESSION_TTL_HOURS` | `168` | Fixed session lifetime; afterwards users sign in again at the provider |
-| `MCP_TOKEN_AUDIENCE` | – | Client ID of the MCP gateway (comma-separated for several). Enables the [MCP server](#mcp-server); empty = off |
 
 ### Storage and server
 
@@ -208,46 +207,57 @@ The group is read at sign-in, so a change there takes effect with the next login
 
 ## MCP server
 
-With `MCP_TOKEN_AUDIENCE` set, the app offers an MCP server (Streamable HTTP, stateless) at `<APP_URL>/mcp`. It is meant
-to run behind an MCP gateway that signs users in, such as [ToolHive](https://docs.stacklok.com/toolhive/).
+The app offers an MCP server (Streamable HTTP, stateless) at `<APP_URL>/mcp`. AI assistants use it directly or through an
+MCP gateway such as [ToolHive](https://docs.stacklok.com/toolhive/).
 
-| Tool | Purpose |
-|---|---|
-| `list_plans`, `get_plan`, `get_device`, `list_circuits` | Read plans, devices, feed paths and circuits |
-| `check_plan`, `get_bill_of_materials`, `list_catalog` | Plausibility check, quantity list, available device types |
-| `create_plan` | Create an empty plan |
-| `edit_plan` | Place, move, change, wire and remove devices, set busbars, feeds and board size |
+| Tool | Purpose | Needs |
+|---|---|---|
+| `list_plans`, `get_plan`, `get_device`, `list_circuits` | Read plans, devices, feed paths and circuits | any key |
+| `check_plan`, `get_bill_of_materials` | Plausibility check, quantity list | any key |
+| `list_catalog`, `get_catalog_device` | Available device types | any key |
+| `create_plan` | Create an empty plan | key with write access |
+| `edit_plan` | Place, move, change, wire and remove devices, set busbars, feeds and board size | key with write access |
+| `create_catalog_device`, `update_catalog_device`, `delete_catalog_device` | Maintain the device catalog | key with write access of an admin |
 
 - Edits follow the same rules as the editor: wrong phases, taken outputs and rows that are too short are rejected.
   A list of edits is saved completely or not at all, and can be tried first with `dry_run`.
 - Edits need the version they are based on, so they never overwrite a newer state. The state before a series of MCP
   edits is always kept in the version history, and the plan shows "(MCP)" after the editor's name.
-- Deleting and sharing plans, catalog maintenance and user management are only possible in the app.
+- As in the app, built-in catalog devices can only be hidden. Existing plans keep the definitions they were made with.
+- Deleting and sharing plans and user management are only possible in the app.
 
-### Access
+### API keys
 
-The gateway passes on the access token that the identity provider issued to its user. The app checks signature, issuer,
-expiry and audience itself, so requests that bypass the gateway are rejected without such a token.
+Every user creates and revokes their own keys under **API-Schlüssel** in the menu (`/keys`), either read-only or with
+write access. Clients send the key as `X-API-Key: <key>` or `Authorization: Bearer <key>`.
 
-- Gateway and app must use the **same identity provider**, and the provider must issue access tokens as JWTs with the
-  gateway's client ID in `aud` and the same `sub` for a user in both clients.
-- Users must have signed in to the app in the browser once. Shares and blocking apply as in the app, blocking immediately.
-- Removing a user at the provider takes effect when the access token expires.
+- A key acts as the user who created it: with their own plans, the plans shared with them and, for admins, the catalog.
+  Roles, shares and blocking are checked on every request.
+- Keys do not expire, and the identity provider does not know them. When somebody leaves, **block them in the app** as
+  well; removing them at the provider alone does not stop their keys. Blocking and revoking take effect immediately.
+- The app stores only a hash, so a key is shown once. Keys work for the MCP server only, not for the rest of the API.
+
+> [!WARNING]
+> A key stored in a gateway is used for everyone who can reach that gateway: they all act as the one user who created the
+> key, and the history shows that user's name. For a shared gateway, or one without a login, create the key with a
+> separate user, share only the plans it needs, and make it read-only unless writing is required.
 
 ### Example: ToolHive on Kubernetes
 
-This assumes a `VirtualMCPServer` with the embedded authorization server whose upstream provider is named `my-idp`.
-Set `MCP_TOKEN_AUDIENCE` to the `clientId` of that upstream provider.
+Store the key in a Secret, for example `kubectl create secret generic hv-planer-mcp --from-literal=api-key=<key>`.
 
 ```yaml
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: MCPExternalAuthConfig
 metadata:
-  name: hv-planer-user-token
+  name: hv-planer
 spec:
-  type: upstreamInject
-  upstreamInject:
-    providerName: my-idp
+  type: headerInjection
+  headerInjection:
+    headerName: X-API-Key
+    valueSecretRef:
+      name: hv-planer-mcp
+      key: api-key
 ---
 apiVersion: toolhive.stacklok.dev/v1beta1
 kind: MCPServerEntry
@@ -259,23 +269,11 @@ spec:
   remoteUrl: http://hv-planer.my-namespace.svc.cluster.local:8080/mcp
   transport: streamable-http
   allowPrivateEndpoint: true
+  externalAuthConfigRef:
+    name: hv-planer
 ```
 
-Then refer to the token configuration in the `VirtualMCPServer`:
-
-```yaml
-spec:
-  outgoingAuth:
-    source: discovered
-    backends:
-      hv-planer:
-        type: externalAuthConfigRef
-        externalAuthConfigRef:
-          name: hv-planer-user-token
-```
-
-Do not reference it in the `MCPServerEntry` if an anonymous gateway uses the same group: ToolHive rejects `upstreamInject`
-for a gateway without an authorization server. An anonymous gateway cannot use HV-Planer.
+Every `VirtualMCPServer` of the group with `outgoingAuth.source: discovered` then offers the tools.
 
 ## Operation
 
@@ -337,7 +335,7 @@ session, also for copies of the cookie.
 - Open-redirect protection on login
 - Content Security Policy: scripts only from the app itself
 - Parameterized SQL
-- MCP server: only access tokens issued for the configured gateway, no session cookies, no foreign `Origin`
+- MCP server: API keys with 256 random bits, stored as a hash; no session cookies, no foreign `Origin`
 
 ### API and URLs
 

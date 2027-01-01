@@ -6,6 +6,7 @@
   import FeedbackHost from "./lib/ui/FeedbackHost.svelte";
   import Admin from "./routes/Admin.svelte";
   import Editor from "./routes/Editor.svelte";
+  import Keys from "./routes/Keys.svelte";
   import Plans from "./routes/Plans.svelte";
   import Users from "./routes/Users.svelte";
 
@@ -45,6 +46,8 @@
     <Admin />
   {:else if app.route.name === "users"}
     <Users />
+  {:else if app.route.name === "keys"}
+    <Keys />
   {:else if app.route.name === "notfound"}
     <div class="empty stack">
       <p>Diese Seite gibt es nicht.</p>

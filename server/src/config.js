@@ -49,10 +49,6 @@ export function loadConfig(env = process.env) {
       adminGroup: String(env.OIDC_ADMIN_GROUP || "").trim(),
       groupsClaim: String(env.OIDC_GROUPS_CLAIM || "groups").trim(),
     },
-    mcp: {
-      // Client IDs whose access tokens are accepted, i.e. that of the MCP gateway. Empty = no MCP endpoint.
-      audiences: list(env.MCP_TOKEN_AUDIENCE),
-    },
   };
 
   if (!authDisabled) {
@@ -69,13 +65,6 @@ export function loadConfig(env = process.env) {
     }
   }
   if (cfg.appUrl) new URL(cfg.appUrl); // fail early on an invalid URL
-
-  cfg.mcp.enabled = authDisabled || cfg.mcp.audiences.length > 0;
-  // Some providers add themselves to the audience of every token, which would admit all their clients.
-  const noSlash = (v) => v.replace(/\/+$/, "");
-  if (cfg.mcp.audiences.some((a) => noSlash(a) === noSlash(cfg.oidc.issuer))) {
-    throw new Error("MCP_TOKEN_AUDIENCE muss die Client-ID des MCP-Gateways sein, nicht der Issuer.");
-  }
 
   cfg.secureCookies = cfg.appUrl.startsWith("https://");
   // Redirect URI that has to be registered at the identity provider

@@ -305,5 +305,5 @@ export function setupAuth(app, config, db, log = console) {
     return res.status(401).end();
   }
 
-  return { requireAuth, store, getConfiguration };
+  return { requireAuth, store };
 }

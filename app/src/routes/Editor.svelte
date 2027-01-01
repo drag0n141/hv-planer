@@ -196,7 +196,7 @@
         </Button>
       {/if}
       <div class="quick">
-        {#each app.areas as a (a.name)}
+        {#each app.areas.filter((a) => a.quick) as a (a.name)}
           <Button chrome icon={a.icon} title={a.label} aria-label={a.label} onclick={() => app.openArea(a)}><span class="desktop-only">{a.label}</span></Button>
         {/each}
         <Button chrome icon="settings" title="Einstellungen" aria-label="Einstellungen" onclick={() => (dialog = "settings")}><span class="desktop-only">Einstellungen</span></Button>
