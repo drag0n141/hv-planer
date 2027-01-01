@@ -53,6 +53,8 @@ export interface Me {
   admin: boolean;
   /** Admin through the provider's group, not only granted in the app. */
   group_admin: boolean;
+  /** The MCP server is switched on, so API keys are of use. */
+  mcp: boolean;
 }
 
 export type Permission = "owner" | "editor" | "viewer";

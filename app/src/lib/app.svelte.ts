@@ -44,7 +44,7 @@ class App {
 
   /** Areas the signed-in user may open. */
   get areas(): Area[] {
-    return AREAS.filter((a) => !a.adminOnly || this.me?.admin);
+    return AREAS.filter((a) => (!a.adminOnly || this.me?.admin) && (!a.mcpOnly || this.me?.mcp));
   }
 
   async go(path: string) {

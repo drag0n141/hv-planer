@@ -27,7 +27,7 @@
       failed = e instanceof Error ? e.message : String(e);
     }
   }
-  void load();
+  if (app.me?.mcp) void load();
 
   function open() {
     name = "";
@@ -80,36 +80,40 @@
     <Menu>{#snippet children(run)}<AppNav {run} />{/snippet}</Menu>
   </header>
 
-  <main>
-    <div><Button variant="primary" icon="plus" label="Neuer Schlüssel" onclick={open} /></div>
-    <p class="hint">
-      Mit einem Schlüssel greifen KI-Assistenten über den MCP-Server <code>{url}</code> auf den HV-Planer zu. Wer den Schlüssel hat oder ein Gateway nutzt, in dem er
-      hinterlegt ist, handelt mit deinen Rechten: mit deinen Plänen{app.me?.admin ? ", geteilten Plänen und dem Gerätekatalog" : " und geteilten Plänen"}.
-    </p>
+  {#if !app.me?.mcp}
+    <p class="empty">Der MCP-Server ist auf diesem HV-Planer nicht eingeschaltet.</p>
+  {:else}
+    <main>
+      <div><Button variant="primary" icon="plus" label="Neuer Schlüssel" onclick={open} /></div>
+      <p class="hint">
+        Mit einem Schlüssel greifen KI-Assistenten über den MCP-Server <code>{url}</code> auf den HV-Planer zu. Wer den Schlüssel hat oder ein Gateway nutzt, in dem er
+        hinterlegt ist, handelt mit deinen Rechten: mit deinen Plänen{app.me?.admin ? ", geteilten Plänen und dem Gerätekatalog" : " und geteilten Plänen"}.
+      </p>
 
-    {#if failed}
-      <div class="empty stack">
-        <p>{failed}</p>
-        <div><Button label="Erneut versuchen" onclick={load} /></div>
-      </div>
-    {:else if keys == null}
-      <p class="empty">Lade …</p>
-    {:else}
-      <ul class="card">
-        {#each keys as k (k.id)}
-          <li>
-            <div class="info">
-              <span class="title"><b class="truncate">{k.name}</b><span class={["badge", !k.read_only && "accent"]}>{k.read_only ? "Nur lesen" : "Lesen und schreiben"}</span></span>
-              <span class="hint"><code>{k.hint}</code> · erstellt {formatDate(k.created_at)} · {k.last_used ? `zuletzt benutzt ${formatDate(k.last_used)}` : "noch nicht benutzt"}</span>
-            </div>
-            <Button variant="danger" label="Widerrufen" aria-label={`Schlüssel ${k.name} widerrufen`} onclick={() => revoke(k)} />
-          </li>
-        {:else}
-          <li class="empty">Noch kein Schlüssel angelegt.</li>
-        {/each}
-      </ul>
-    {/if}
-  </main>
+      {#if failed}
+        <div class="empty stack">
+          <p>{failed}</p>
+          <div><Button label="Erneut versuchen" onclick={load} /></div>
+        </div>
+      {:else if keys == null}
+        <p class="empty">Lade …</p>
+      {:else}
+        <ul class="card">
+          {#each keys as k (k.id)}
+            <li>
+              <div class="info">
+                <span class="title"><b class="truncate">{k.name}</b><span class={["badge", !k.read_only && "accent"]}>{k.read_only ? "Nur lesen" : "Lesen und schreiben"}</span></span>
+                <span class="hint"><code>{k.hint}</code> · erstellt {formatDate(k.created_at)} · {k.last_used ? `zuletzt benutzt ${formatDate(k.last_used)}` : "noch nicht benutzt"}</span>
+              </div>
+              <Button variant="danger" label="Widerrufen" aria-label={`Schlüssel ${k.name} widerrufen`} onclick={() => revoke(k)} />
+            </li>
+          {:else}
+            <li class="empty">Noch kein Schlüssel angelegt.</li>
+          {/each}
+        </ul>
+      {/if}
+    </main>
+  {/if}
 </div>
 
 <Dialog open={creating} title="Neuer Schlüssel" size="sm" onclose={() => (creating = false)}>

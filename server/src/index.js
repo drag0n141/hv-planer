@@ -46,7 +46,8 @@ export function createApp(config, log = console) {
   const { requireAuth } = setupAuth(app, config, db, log);
 
   // Has its own check: API keys instead of the session cookie
-  app.all("/mcp", requireApiKey(config, db), createMcpEndpoint(db, config, log));
+  if (config.mcpEnabled) app.all("/mcp", requireApiKey(config, db), createMcpEndpoint(db, config, log));
+  else app.all("/mcp", (_req, res) => res.status(404).json({ error: "MCP server is disabled" }));
 
   // Everything else requires a session
   app.use(requireAuth);
@@ -97,7 +98,7 @@ export function start(env = process.env) {
   }
 
   const server = app.listen(config.port, () => {
-    console.log(`HV-Planer-Server läuft auf Port ${config.port} (App: ${path.resolve(config.appDir)}, DB: ${config.dbPath})`);
+    console.log(`HV-Planer-Server läuft auf Port ${config.port} (App: ${path.resolve(config.appDir)}, DB: ${config.dbPath}, MCP: ${config.mcpEnabled ? "an" : "aus"})`);
   });
   const shutdown = () => {
     server.close(() => {

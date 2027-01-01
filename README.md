@@ -9,7 +9,7 @@ the device list, logic plan, circuit diagram and bill of materials from the same
 - **Sign-in through your identity provider** (OIDC), with roles and blocking managed in the app
 - **Autosave, version history and sharing**, with conflict detection when two people edit the same plan
 - **Works on desktop, tablet and phone**
-- **MCP server**, so AI assistants can read and edit plans, with API keys per user
+- **Optional MCP server**, so AI assistants can read and edit plans, with API keys per user
 
 The interface is in German.
 
@@ -108,6 +108,7 @@ All settings are environment variables, see [`.env.example`](.env.example).
 | `OIDC_ADMIN_GROUP` | – | Members of this group are admins. Empty = no admins by group |
 | `OIDC_GROUPS_CLAIM` | `groups` | Claim (ID token or UserInfo) that lists the user's groups |
 | `SESSION_TTL_HOURS` | `168` | Fixed session lifetime; afterwards users sign in again at the provider |
+| `MCP_ENABLED` | `false` | `true` switches on the [MCP server](#mcp-server) and the API keys for it |
 
 ### Storage and server
 
@@ -207,7 +208,8 @@ The group is read at sign-in, so a change there takes effect with the next login
 
 ## MCP server
 
-The app offers an MCP server (Streamable HTTP, stateless) at `<APP_URL>/mcp`. AI assistants use it directly or through an
+The MCP server is off by default. With `MCP_ENABLED=true` the app offers it at `<APP_URL>/mcp` (Streamable HTTP,
+stateless). While it is off, `/mcp` answers 404 and the page for API keys is hidden; existing keys are kept but unusable. AI assistants use it directly or through an
 MCP gateway such as [ToolHive](https://docs.stacklok.com/toolhive/).
 
 | Tool | Purpose | Needs |

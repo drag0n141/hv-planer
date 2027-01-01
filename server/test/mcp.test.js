@@ -38,10 +38,24 @@ describe("MCP-Endpunkt", () => {
 
   before(async () => {
     // The usual history interval, to see that MCP edits are recorded regardless of it
-    app = await startApp({ HISTORY_MIN_INTERVAL_MINUTES: "10" });
+    app = await startApp({ MCP_ENABLED: "true", HISTORY_MIN_INTERVAL_MINUTES: "10" });
     for (const sub of ["anna", "ben", "chef"]) app.db.recordLogin({ sub, name: `Nutzer ${sub}`, email: "", admin: sub === "chef" });
   });
   after(() => app.close());
+
+  test("ist abgeschaltet, solange es nicht ausdrücklich aktiviert ist", async () => {
+    for (const env of [{}, { MCP_ENABLED: "false" }, { AUTH_DISABLED: "true" }]) {
+      const off = await startApp(env);
+      const call = client(off.base, sessionCookie("anna"));
+      assert.equal((await call("POST", "/mcp", {})).status, 404);
+      assert.equal((await call("GET", "/mcp")).status, 404);
+      assert.equal((await call("GET", "/api/keys")).status, 404);
+      assert.equal((await call("POST", "/api/keys", { name: "x", read_only: true })).status, 404);
+      assert.equal((await call("GET", "/api/me")).json.mcp, false);
+      await off.close();
+    }
+    assert.equal((await api("anna")("GET", "/api/me")).json.mcp, true);
+  });
 
   test("verlangt einen gültigen Schlüssel", async () => {
     const { key } = await createKey("anna");
