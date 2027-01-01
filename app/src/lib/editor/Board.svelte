@@ -4,6 +4,7 @@
    * any screen size via the viewBox (pan, zoom, pinch).
    */
   import { untrack } from "svelte";
+  import { iconLabel } from "../domain/icons";
   import { count, fitAt, railUsage, widthText } from "../domain/plan";
   import { PHASES, TE, defWidthMM, railConfig, type Conductor, type Device, type DeviceDef, type RailConfig } from "../domain/types";
   import Button from "../ui/Button.svelte";
@@ -678,6 +679,23 @@
   const narrowSize = (width: number) => Math.min(7, Math.max(2.8, width * 0.42));
   /** Mean glyph width of the bold names, in em. */
   const BOLD = 0.64;
+  /** Size and top edge of the icon: above the name on narrow devices, in the middle of wide ones. */
+  function iconBox(d: Device): { size: number; x: number; y: number } {
+    if (d.width >= 30) return { size: 16, x: (d.width - 16) / 2, y: 30.5 };
+    const size = Math.min(11, d.width * 0.8);
+    // Next to the dot of new devices, or below it if there is no room beside it.
+    const isNew = d.status === "new";
+    return { size, x: (d.width - size) / 2 - (isNew && d.width >= 16 ? 2 : 0), y: isNew && d.width < 16 ? 10 : 5.5 };
+  }
+  /** Name of a narrow device; below an icon it is set smaller before it is cut. */
+  function narrowName(d: Device, s: string): { text: string; size: number } {
+    const size = narrowSize(d.width);
+    if (!d.icon) return { text: fit2(s, DEV_H - 16, size, BOLD), size };
+    const box = iconBox(d);
+    const room = DEV_H - 11 - box.y - box.size;
+    const smaller = Math.min(size, Math.max(size * 0.62, room / ((s.length + 0.01) * BOLD)));
+    return { text: fit2(s, room, smaller, BOLD), size: smaller };
+  }
   const fit2 = (s: string, mm: number, size: number, em = 0.56) => {
     const max = Math.max(1, Math.floor(mm / (size * em)));
     return s.length > max ? s.slice(0, Math.max(1, max - 1)) + "…" : s;
@@ -705,7 +723,7 @@
         const def = w.def(d);
         const group = w.group(d);
         const meta = widthText(d.width, def) + (group ? ` · RCD ${group}` : "");
-        const tip = [d.label || def.label, d.label ? def.label : "", d.tech, meta, `Phase: ${w.phaseText(d)}`].filter(Boolean).join("\n");
+        const tip = [d.label || def.label, d.label ? def.label : "", d.tech, d.icon ? iconLabel(d.icon.name) : "", meta, `Phase: ${w.phaseText(d)}`].filter(Boolean).join("\n");
         return { d, x: railX(d.field) + d.x, y: railY(d.row), name: d.label, kind: def.label, tech: d.tech, poles: poles(d), narrow: d.width < 30, role: def.role, meta, tip };
       }),
   );
@@ -857,14 +875,19 @@
           {/each}
         {/if}
         {#if s.narrow}
-          <text class="t-name" font-size={narrowSize(s.d.width)} transform="translate({s.d.width / 2} {DEV_H - 9}) rotate(-90)" dominant-baseline="central">
-            {fit2(s.name || s.kind, DEV_H - 16, narrowSize(s.d.width), BOLD)}
+          {@const label = narrowName(s.d, s.name || s.kind)}
+          <text class="t-name" font-size={label.size} transform="translate({s.d.width / 2} {DEV_H - 9}) rotate(-90)" dominant-baseline="central">
+            {label.text}
           </text>
         {:else}
           <text class="t-name" x={s.d.width / 2} y="18" text-anchor="middle" font-size="6.4">{fit2(s.name || s.kind, s.d.width - 3, 6.4, BOLD)}</text>
           {#if s.name}<text class="t-sub" x={s.d.width / 2} y="27" text-anchor="middle" font-size="4.8">{fit2(s.kind, s.d.width - 3, 4.8)}</text>{/if}
           <text class="t-tech" x={s.d.width / 2} y={DEV_H - 18} text-anchor="middle" font-size="5">{fit2(s.tech, s.d.width - 3, 5)}</text>
           <text class="t-sub" x={s.d.width / 2} y={DEV_H - 10.5} text-anchor="middle" font-size="4.2">{fit2(s.meta, s.d.width - 3, 4.2)}</text>
+        {/if}
+        {#if s.d.icon}
+          {@const box = iconBox(s.d)}
+          <path class="icon" d={s.d.icon.path} transform="translate({box.x} {box.y}) scale({box.size / 24})" />
         {/if}
         {#if s.d.status === "new"}<circle class="new-dot" cx={s.d.width - 3} cy="7.5" r="1.6" />{/if}
       </g>
@@ -1067,6 +1090,9 @@
   .pole {
     stroke: var(--device);
     stroke-width: 0.25;
+  }
+  .icon {
+    fill: var(--device-text);
   }
   .t-name {
     font-weight: 650;

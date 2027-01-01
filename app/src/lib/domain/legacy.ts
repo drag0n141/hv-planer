@@ -3,6 +3,7 @@
  * Unknown device types are kept as placeholders without terminals.
  */
 import { SCHEMA, TE, clampBoard, emptyPlan, railKey, type Device, type DeviceDef, type DevicePhase, type Phase, type Plan } from "./types";
+import { cleanIcon } from "./icons";
 import { stripCatalogFields } from "./plan";
 import { Wiring, isLineKind } from "./wiring";
 
@@ -168,6 +169,11 @@ export function importLegacy(data: Raw, catalog: DeviceDef[]): Plan {
 
 const DEVICE_DEFAULTS: Partial<Device> = { label: "", tech: "", group: "", phase: "auto", status: "existing" };
 
+function normalizeDevice({ icon, ...d }: Raw): Device {
+  const clean = cleanIcon(icon);
+  return { ...DEVICE_DEFAULTS, ...(d as Device), inputs: { ...(d.inputs ?? {}) }, ...(clean ? { icon: clean } : {}) };
+}
+
 /** Completes a loaded schema 2 plan (fills in missing fields). */
 export function normalizePlan(data: Raw): Plan {
   const base = emptyPlan();
@@ -179,7 +185,7 @@ export function normalizePlan(data: Raw): Plan {
     board: clampBoard({ ...base.board, ...(data.board ?? {}) }),
     rails: { ...(data.rails ?? {}) },
     sources: Array.isArray(data.sources) ? data.sources : [],
-    devices: Array.isArray(data.devices) ? data.devices.map((d: Raw): Device => ({ ...DEVICE_DEFAULTS, ...(d as Device), inputs: { ...(d.inputs ?? {}) } })) : [],
+    devices: Array.isArray(data.devices) ? data.devices.map(normalizeDevice) : [],
     defs: { ...(data.defs ?? {}) },
   };
   const ids = [...plan.devices.map((d) => d.id), ...plan.sources.map((s) => s.id)].map((id) => Number(String(id).slice(1)) || 0);

@@ -2,13 +2,18 @@
   /** Properties of the selection: device (with wiring), row or plan overview. */
   import { app } from "../app.svelte";
   import { WIDTH_LIMITS, count, positionText, railUsage, refreshDef, stripCatalogFields, summarize, usesTE, widthText } from "../domain/plan";
+  import { iconLabel } from "../domain/icons";
   import { neutralSource } from "../domain/reports";
   import { DEVICE_PHASES, PHASES, TE, isSourceId, railConfig, type Conductor, type Device, type DevicePhase, type OutputPort, type PortKind } from "../domain/types";
   import { isLineKind } from "../domain/wiring";
   import Button from "../ui/Button.svelte";
+  import DeviceIcon from "../ui/DeviceIcon.svelte";
   import { editor } from "./editor.svelte";
+  import IconDialog from "./IconDialog.svelte";
 
   let { onboard }: { onboard: () => void } = $props();
+
+  let choosingIcon = $state(false);
 
   const w = $derived(editor.wiring);
   const d = $derived(editor.selectedDevice);
@@ -144,6 +149,7 @@
 <div class="inspector">
   {#if d && def}
     <header>
+      {#if d.icon}<DeviceIcon icon={d.icon} size={28} named />{/if}
       <div class="grow">
         <h2 class="truncate">{d.label || def.label}</h2>
         <p class="muted truncate">{d.label ? `${def.label} · ` : ""}{positionText(d, def)} · {widthText(d.width, def)}</p>
@@ -169,6 +175,9 @@
           <label class="field"><span>Technische Angabe</span>
             <input class="input" value={d.tech} oninput={(e) => editor.patch(d.id, { tech: e.currentTarget.value }, "tech")} />
           </label>
+          <div class="field"><span>Symbol</span>
+            <div><Button onclick={() => (choosingIcon = true)}>{#if d.icon}<DeviceIcon icon={d.icon} /><span class="truncate">{iconLabel(d.icon.name)}</span>{:else}Symbol wählen …{/if}</Button></div>
+          </div>
           <div class="grid-2">
             <label class="field"><span>Status</span>
               <select class="select" value={d.status} onchange={(e) => editor.patch(d.id, { status: e.currentTarget.value as Device["status"] })}>
@@ -197,6 +206,8 @@
           </label>
           <datalist id="hv-groups">{#each groups as g}<option value={g}></option>{/each}</datalist>
         </section>
+
+        <IconDialog open={choosingIcon} current={d.icon} onpick={(icon) => { choosingIcon = false; editor.patch(d.id, { icon }); }} onclose={() => (choosingIcon = false)} />
 
         {#if def.inputs.length}
           <section class="stack">

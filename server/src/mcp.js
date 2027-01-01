@@ -30,6 +30,7 @@ const deviceFields = {
   group: text(60).optional().describe("RCD group; normally set on the RCD only"),
   status: z.enum(["existing", "new"]).optional(),
   note: text(2000).optional(),
+  icon: text(64).min(1).nullable().optional().describe("What the device supplies, as a Material Design Icons name, e.g. lightbulb, power-socket-de, stove. Unknown names are rejected with similar ones; null removes the icon"),
 };
 const ref = text(40).min(1).optional().describe("Name for later edits in this call to refer to the new item");
 

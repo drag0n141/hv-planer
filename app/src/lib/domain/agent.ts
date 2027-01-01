@@ -5,6 +5,8 @@
  * Unlike the editor, which only offers valid choices, every edit is checked and
  * rejected with a message that says what to do instead.
  */
+import library from "virtual:icon-library";
+import { findIcon, searchIcons, toDeviceIcon } from "./icons";
 import * as ops from "./plan";
 import { circuits, checkPlan, deviceList, type Issue } from "./reports";
 import { LIMITS, TE, defOf, defWidthMM, isSourceId, railConfig, type Device, type DeviceDef, type DevicePhase, type Phase, type Plan, type RailConfig } from "./types";
@@ -25,6 +27,8 @@ interface DeviceFields {
   group?: string;
   status?: Device["status"];
   note?: string;
+  /** Name in the icon library; null removes the icon. */
+  icon?: string | null;
 }
 
 /** Devices and sources are named by ID or by the ref given to them earlier in the same list. */
@@ -79,14 +83,23 @@ function placeX(plan: Plan, def: DeviceDef, width: number, at: Place, ignoreId?:
 
 const NO_ROOM = "the row is too short: devices to the right would be pushed beyond its end";
 
-function fieldsOf(edit: DeviceFields): DeviceFields {
-  const patch: DeviceFields = {};
+function iconOf(wanted: string) {
+  const name = wanted.replace(/^mdi[:-]/, "");
+  const icon = findIcon(library, name);
+  if (icon) return toDeviceIcon(icon);
+  const similar = searchIcons(library, name).slice(0, 12).map((i) => i[0]);
+  return fail(`icon "${name}" does not exist${similar.length ? `; similar: ${similar.join(", ")}` : ""}`);
+}
+
+function fieldsOf(edit: DeviceFields): Partial<Device> {
+  const patch: Partial<Device> = {};
   if (edit.label !== undefined) patch.label = edit.label;
   if (edit.tech !== undefined) patch.tech = edit.tech;
   if (edit.phase !== undefined) patch.phase = edit.phase;
   if (edit.group !== undefined) patch.group = edit.group;
   if (edit.status !== undefined) patch.status = edit.status;
   if (edit.note !== undefined) patch.note = edit.note;
+  if (edit.icon !== undefined) patch.icon = edit.icon === null ? undefined : iconOf(edit.icon);
   return patch;
 }
 
@@ -238,7 +251,6 @@ const compact = <T extends object>(o: T): Partial<T> => Object.fromEntries(Objec
 export function describePlan(plan: Plan) {
   const w = new Wiring(plan);
   const s = ops.summarize(plan, w);
-  const notes = new Map(plan.devices.map((d) => [d.id, d.note]));
   const rails: object[] = [];
   for (let f = 0; f < plan.board.fields; f++) {
     for (let r = 0; r < plan.board.rows; r++) {
@@ -254,7 +266,7 @@ export function describePlan(plan: Plan) {
     /** Rows without devices and busbar are left out. */
     rails,
     devices: deviceList(plan, w).map(({ id, position, label, device, tech, phase, group, status, from, to }) =>
-      compact({ id, position, label, type: device, tech, phase, rcd_group: group, status, fed_by: from, feeds: to, note: notes.get(id) }),
+      compact({ id, position, label, type: device, tech, phase, rcd_group: group, status, fed_by: from, feeds: to, note: w.devices.get(id)?.note, icon: w.devices.get(id)?.icon?.name }),
     ),
   };
 }
@@ -265,7 +277,7 @@ export function describeDevice(plan: Plan, id: string) {
   if (!d) return null;
   const def = w.def(d);
   return {
-    ...compact({ id, label: d.label, type: def.label, catalog_id: d.def, role: def.role, category: def.category, tech: d.tech, note: d.note }),
+    ...compact({ id, label: d.label, type: def.label, catalog_id: d.def, role: def.role, category: def.category, tech: d.tech, note: d.note, icon: d.icon?.name }),
     position: ops.positionRange(d, def),
     width: ops.widthText(d.width, def),
     status: d.status,

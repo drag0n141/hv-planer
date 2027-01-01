@@ -143,7 +143,7 @@ describe("MCP-Endpunkt", () => {
       { op: "add_source", label: "HAK", ref: "hak" },
       { op: "add_device", catalog_id: rcd.catalog_id, field: 1, row: 1, group: "A", ref: "rcd" },
       { op: "auto_connect", device: "rcd", from: "hak" },
-      { op: "add_device", catalog_id: "builtin:ls1", field: 1, row: 1, label: "Küche", tech: "B16 A" },
+      { op: "add_device", catalog_id: "builtin:ls1", field: 1, row: 1, label: "Küche", tech: "B16 A", icon: "stove" },
     ];
     const dry = await call("edit_plan", { plan_id, version, edits, dry_run: true });
     assert.equal(dry.saved, false);
@@ -155,6 +155,7 @@ describe("MCP-Endpunkt", () => {
     const kitchen = plan.devices.find((d) => d.label === "Küche");
     assert.equal(kitchen.position, "F1 R1 · TE 5");
     assert.equal(kitchen.rcd_group, "A");
+    assert.equal(kitchen.icon, "stove");
     assert.deepEqual((await call("get_device", { plan_id, device_id: kitchen.id })).device.feed_path.map((x) => x.id), [kitchen.id, r.created.rcd, r.created.hak]);
     assert.equal((await call("list_circuits", { plan_id })).circuits.length, 1);
     assert.equal((await call("get_bill_of_materials", { plan_id })).items.length, 2);
