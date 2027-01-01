@@ -1,5 +1,5 @@
 /** Reports: plausibility check, bill of materials, logic plan, circuits. */
-import { isSourceId, type Conductor, type Device, type DeviceDef, type Plan, type SymbolKind } from "./types";
+import { isSourceId, type Conductor, type Device, type DeviceIcon, type DeviceDef, type Plan, type SymbolKind } from "./types";
 import { positionRange, positionText, railWidth, widthText } from "./plan";
 import { Wiring, isLineKind, isPhase } from "./wiring";
 
@@ -146,6 +146,7 @@ export interface ListRow {
   status: Device["status"];
   /** Effective RCD group (own or inherited). */
   group: string;
+  icon?: DeviceIcon;
 }
 
 export function deviceList(plan: Plan, w = new Wiring(plan)): ListRow[] {
@@ -178,6 +179,7 @@ export function deviceList(plan: Plan, w = new Wiring(plan)): ListRow[] {
       to: to.join(", "),
       status: d.status,
       group,
+      icon: d.icon,
     };
   });
 }

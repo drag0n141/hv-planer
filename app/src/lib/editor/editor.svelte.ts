@@ -1,6 +1,7 @@
 /** State of the open plan: data, selection, undo/redo, saving. */
 import { ApiError, api, type Permission } from "../api";
 import { app } from "../app.svelte";
+import { iconLabel } from "../domain/icons";
 import { loadPlanData } from "../domain/legacy";
 import * as ops from "../domain/plan";
 import { emptyPlan, type Device, type DeviceDef, type Link, type Plan, type RailConfig } from "../domain/types";
@@ -89,7 +90,7 @@ export class Editor {
     const hit = new Set<string>();
     for (const d of this.plan.devices) {
       const def = this.wiring.def(d);
-      if ([d.label, d.tech, def.label, d.group, d.note ?? ""].some((t) => t.toLocaleLowerCase("de").includes(q))) hit.add(d.id);
+      if ([d.label, d.tech, def.label, d.group, d.note ?? "", d.icon ? iconLabel(d.icon.name) : ""].some((t) => t.toLocaleLowerCase("de").includes(q))) hit.add(d.id);
     }
     return hit;
   });

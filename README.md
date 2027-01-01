@@ -144,6 +144,9 @@ Every view can be printed from the menu.
   on touch.
 - Devices measured in TE snap to whole TE, terminal blocks to 0.1 mm and to neighbouring edges. Devices to the right
   move along when space is needed.
+- Devices can carry an icon for what they supply (light, socket, stove, …). It is shown in the cabinet, the rail detail and
+  the list. Around 7,000 [Material Design Icons](https://pictogrammers.com/library/mdi/) can be searched in German and
+  English, and the search in the plan finds devices by their icon.
 - Every device can be resized, in half TE steps or in mm.
 - If the session expires, the editor stays open. Pending changes are saved after signing in again, for example in
   another tab.
@@ -218,7 +221,7 @@ MCP gateway such as [ToolHive](https://docs.stacklok.com/toolhive/).
 | `check_plan`, `get_bill_of_materials` | Plausibility check, quantity list | any key |
 | `list_catalog`, `get_catalog_device` | Available device types | any key |
 | `create_plan` | Create an empty plan | key with write access |
-| `edit_plan` | Place, move, change, wire and remove devices, set busbars, feeds and board size | key with write access |
+| `edit_plan` | Place, move, change, label with icons, wire and remove devices, set busbars, feeds and board size | key with write access |
 | `create_catalog_device`, `update_catalog_device`, `delete_catalog_device` | Maintain the device catalog | key with write access of an admin |
 
 - Edits follow the same rules as the editor: wrong phases, taken outputs and rows that are too short are rejected.

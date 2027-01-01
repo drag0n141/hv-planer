@@ -65,6 +65,17 @@ describe("Bearbeiten über MCP", () => {
     expect(() => edit(plan, { op: "connect", device: c.term, input: "L", from: c.ls, output: "OUT" })).not.toThrow();
   });
 
+  it("setzt, nennt und entfernt Symbole", () => {
+    const { plan, created: c } = sample();
+    const set = edit(plan, { op: "update_device", device: c.ls, icon: "mdi:stove" }).plan;
+    expect(describeDevice(set, c.ls)!.icon).toBe("stove");
+    expect(describePlan(set).devices.find((x) => x.id === c.ls)).toMatchObject({ icon: "stove" });
+    expect(set.devices.find((d) => d.id === c.ls)!.icon!.path).toMatch(/^M/);
+    expect(describeDevice(edit(set, { op: "update_device", device: c.ls, label: "Herd" }).plan, c.ls)!.icon).toBe("stove");
+    expect(describeDevice(edit(set, { op: "update_device", device: c.ls, icon: null }).plan, c.ls)).not.toHaveProperty("icon");
+    expect(() => edit(plan, { op: "update_device", device: c.ls, icon: "Steckdose" })).toThrow(/similar: power-socket-de/);
+  });
+
   it("meldet nur neue Auffälligkeiten", () => {
     const { plan, created: c } = sample();
     expect(edit(plan, { op: "rename_plan", name: "Neu" }).newIssues).toEqual([]);

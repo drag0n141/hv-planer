@@ -121,6 +121,14 @@ export interface Device {
   /** Wiring: input ID → source. */
   inputs: Record<string, Link>;
   note?: string;
+  /** What the device supplies, e.g. light or a socket. */
+  icon?: DeviceIcon;
+}
+
+/** Icon from the library, kept with its drawing (24 × 24 grid) like the definitions in Plan.defs. */
+export interface DeviceIcon {
+  name: string;
+  path: string;
 }
 
 export type DevicePhase = Phase | "N" | "3P" | "none" | "auto";

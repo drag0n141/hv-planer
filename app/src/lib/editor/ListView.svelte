@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Device list: table on wide screens, cards on narrow ones. */
   import { deviceList } from "../domain/reports";
+  import DeviceIcon from "../ui/DeviceIcon.svelte";
   import { editor } from "./editor.svelte";
 
   let { onopen }: { onopen: (id: string) => void } = $props();
@@ -15,12 +16,13 @@
   {:else}
     <table class="table wide">
       <thead>
-        <tr><th>Position</th><th>Gerät</th><th>Phase</th><th>Bezeichnung</th><th>Eingang von</th><th>Ausgang zu</th></tr>
+        <tr><th>Position</th><th class="icon-cell"><span class="sr">Symbol</span></th><th>Gerät</th><th>Phase</th><th>Bezeichnung</th><th>Eingang von</th><th>Ausgang zu</th></tr>
       </thead>
       <tbody>
         {#each rows as r (r.id)}
           <tr class="clickable" class:selected={selected === r.id} onclick={() => onopen(r.id)}>
             <td class="nowrap"><button class="row-link" aria-label="Position {r.position} öffnen" onclick={(e) => { e.stopPropagation(); onopen(r.id); }}>{r.position}</button></td>
+            <td class="icon-cell">{#if r.icon}<DeviceIcon icon={r.icon} named />{/if}</td>
             <td>{r.device}<div class="hint">{r.tech}</div></td>
             <td class="nowrap">{r.phase}</td>
             <td class="label-cell">
@@ -43,7 +45,7 @@
             <input class="input card-input" value={r.label} placeholder="z. B. Wohnzimmer Steckdosen" aria-label="Bezeichnung {r.position}" oninput={(e) => editor.patch(r.id, { label: e.currentTarget.value }, "label")} />
           {/if}
           <button class:with-input={edit} onclick={() => onopen(r.id)}>
-            <span class="head"><b class="truncate">{edit ? r.device : r.label || r.device}</b><span class="phase">{r.phase}</span></span>
+            <span class="head">{#if r.icon}<DeviceIcon icon={r.icon} size={18} named />{/if}<b class="truncate">{edit ? r.device : r.label || r.device}</b><span class="phase">{r.phase}</span></span>
             <span class="hint truncate">{r.position} · {#if edit}{r.tech}{:else}{r.label ? `${r.device} · ` : ""}{r.tech}{/if}</span>
             {#if r.from}<span class="line truncate">← {r.from}</span>{/if}
             {#if r.to}<span class="line truncate">→ {r.to}</span>{/if}
@@ -63,6 +65,17 @@
   }
   .nowrap {
     white-space: nowrap;
+  }
+  .icon-cell {
+    width: 20px;
+    padding-inline: 0;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .label-cell {
     min-width: 200px;

@@ -1,9 +1,10 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vitest/config";
+import { iconLibrary } from "./icon-library.ts";
 
 export default defineConfig({
   base: "/",
-  plugins: [svelte()],
+  plugins: [svelte(), iconLibrary()],
   server: {
     proxy: {
       "/api": "http://localhost:8080",

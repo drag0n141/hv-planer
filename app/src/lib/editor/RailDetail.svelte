@@ -117,7 +117,9 @@
           <g class="dev" class:selected={sel} class:new={d.status === "new"} class:bad={drag?.id === d.id && !drag.ok} transform="translate({x} {RULER})" role="button" tabindex="0" aria-label={`${d.label || def.label} auswählen`} onkeydown={(e) => deviceKey(e, d.id)} onpointerdown={(e) => down(e, d.id)}>
             <rect width={d.width} height={DEV_H} rx="0.6" />
             {#if d.width >= 14}
-              <text class="t1" x={d.width / 2} y="5">{cut(d.tech, d.width - 1, 2.6)}</text>
+              {@const left = d.icon ? 5 : 0}
+              {#if d.icon}<path class="icon" d={d.icon.path} transform="translate(0.9 1.5) scale({4.4 / 24})" />{/if}
+              <text class="t1" x={(d.width + left) / 2} y="5">{cut(d.tech, d.width - 1 - left, 2.6)}</text>
               <text class="t2" x={d.width / 2} y="9.6">{cut(d.label || def.label, d.width - 1, 2.8, 0.64)}</text>
               <text class="t3" x={d.width / 2} y="14.4">{usesTE(def) ? `TE ${Math.round(x / TE) + 1}` : `${de(x)} mm`}</text>
             {:else}
@@ -194,6 +196,9 @@
   .dev.bad rect {
     stroke: var(--danger);
     fill: var(--danger-soft);
+  }
+  .icon {
+    fill: var(--device-text);
   }
   .t1,
   .t2,
