@@ -9,6 +9,7 @@ the device list, logic plan, circuit diagram and bill of materials from the same
 - **Sign-in through your identity provider** (OIDC), with roles and blocking managed in the app
 - **Autosave, version history and sharing**, with conflict detection when two people edit the same plan
 - **Works on desktop, tablet and phone**
+- **MCP server**, so AI assistants can read and edit plans with the rights of their user
 
 The interface is in German.
 
@@ -25,6 +26,7 @@ The interface is in German.
 - [Configuration](#configuration)
 - [Features](#features)
 - [Administration](#administration)
+- [MCP server](#mcp-server)
 - [Operation](#operation)
 - [Development](#development)
 - [Technical details](#technical-details)
@@ -106,6 +108,7 @@ All settings are environment variables, see [`.env.example`](.env.example).
 | `OIDC_ADMIN_GROUP` | – | Members of this group are admins. Empty = no admins by group |
 | `OIDC_GROUPS_CLAIM` | `groups` | Claim (ID token or UserInfo) that lists the user's groups |
 | `SESSION_TTL_HOURS` | `168` | Fixed session lifetime; afterwards users sign in again at the provider |
+| `MCP_TOKEN_AUDIENCE` | – | Client ID of the MCP gateway (comma-separated for several). Enables the [MCP server](#mcp-server); empty = off |
 
 ### Storage and server
 
@@ -117,6 +120,7 @@ All settings are environment variables, see [`.env.example`](.env.example).
 | `PORT` | `8080` | Listen port |
 | `DB_PATH` | `/data/hv-planer.sqlite` (image) | SQLite file |
 | `APP_DIR` | `/app/app` (image) | Built interface (`app/dist`); use an absolute path |
+| `DOMAIN_FILE` | `/app/domain/domain.js` (image) | Built plan logic for the MCP server (`app/dist-domain/domain.js`) |
 
 ## Features
 
@@ -202,6 +206,77 @@ The group is read at sign-in, so a change there takes effect with the next login
 - Built-in devices can be hidden or copied as a template, but not edited. Application updates therefore never
   overwrite local changes.
 
+## MCP server
+
+With `MCP_TOKEN_AUDIENCE` set, the app offers an MCP server (Streamable HTTP, stateless) at `<APP_URL>/mcp`. It is meant
+to run behind an MCP gateway that signs users in, such as [ToolHive](https://docs.stacklok.com/toolhive/).
+
+| Tool | Purpose |
+|---|---|
+| `list_plans`, `get_plan`, `get_device`, `list_circuits` | Read plans, devices, feed paths and circuits |
+| `check_plan`, `get_bill_of_materials`, `list_catalog` | Plausibility check, quantity list, available device types |
+| `create_plan` | Create an empty plan |
+| `edit_plan` | Place, move, change, wire and remove devices, set busbars, feeds and board size |
+
+- Edits follow the same rules as the editor: wrong phases, taken outputs and rows that are too short are rejected.
+  A list of edits is saved completely or not at all, and can be tried first with `dry_run`.
+- Edits need the version they are based on, so they never overwrite a newer state. The state before a series of MCP
+  edits is always kept in the version history, and the plan shows "(MCP)" after the editor's name.
+- Deleting and sharing plans, catalog maintenance and user management are only possible in the app.
+
+### Access
+
+The gateway passes on the access token that the identity provider issued to its user. The app checks signature, issuer,
+expiry and audience itself, so requests that bypass the gateway are rejected without such a token.
+
+- Gateway and app must use the **same identity provider**, and the provider must issue access tokens as JWTs with the
+  gateway's client ID in `aud` and the same `sub` for a user in both clients.
+- Users must have signed in to the app in the browser once. Shares and blocking apply as in the app, blocking immediately.
+- Removing a user at the provider takes effect when the access token expires.
+
+### Example: ToolHive on Kubernetes
+
+This assumes a `VirtualMCPServer` with the embedded authorization server whose upstream provider is named `my-idp`.
+Set `MCP_TOKEN_AUDIENCE` to the `clientId` of that upstream provider.
+
+```yaml
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPExternalAuthConfig
+metadata:
+  name: hv-planer-user-token
+spec:
+  type: upstreamInject
+  upstreamInject:
+    providerName: my-idp
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServerEntry
+metadata:
+  name: hv-planer
+spec:
+  groupRef:
+    name: my-group
+  remoteUrl: http://hv-planer.my-namespace.svc.cluster.local:8080/mcp
+  transport: streamable-http
+  allowPrivateEndpoint: true
+```
+
+Then refer to the token configuration in the `VirtualMCPServer`:
+
+```yaml
+spec:
+  outgoingAuth:
+    source: discovered
+    backends:
+      hv-planer:
+        type: externalAuthConfigRef
+        externalAuthConfigRef:
+          name: hv-planer-user-token
+```
+
+Do not reference it in the `MCPServerEntry` if an anonymous gateway uses the same group: ToolHive rejects `upstreamInject`
+for a gateway without an authorization server. An anonymous gateway cannot use HV-Planer.
+
 ## Operation
 
 ### Single instance
@@ -227,6 +302,7 @@ Do not simply copy the live SQLite file. Use one of these instead:
 |---|---|
 | `app/` | Interface, Svelte and TypeScript |
 | `server/` | API, login and storage, Node.js with Express and the built-in `node:sqlite` |
+| `app/src/lib/domain/` | Plan logic, also bundled for the MCP server (`npm run build:domain`) |
 | `server/src/catalog-builtin.js` | Built-in devices, synced into the database on start |
 | `docs/screenshots/` | Images for this README |
 
@@ -235,8 +311,8 @@ For frontend work, start the server as in [Quick start](#quick-start) and run `n
 
 | Command | Checks |
 |---|---|
-| `cd server && npm test` | API, catalog, roles, end-to-end OIDC login (against `oidc-provider`), delivery of the app |
-| `cd app && npm test` | Plan model, phase and busbar resolution, reports, import of old plans |
+| `cd server && npm test` | API, catalog, roles, end-to-end OIDC login (against `oidc-provider`), MCP server, delivery of the app. Needs `npm run build:domain` in `app/` |
+| `cd app && npm test` | Plan model, phase and busbar resolution, reports, import of old plans, edits by the MCP server |
 | `cd app && npm run check` | Types in the Svelte code |
 
 ## Technical details
@@ -261,6 +337,7 @@ session, also for copies of the cookie.
 - Open-redirect protection on login
 - Content Security Policy: scripts only from the app itself
 - Parameterized SQL
+- MCP server: only access tokens issued for the configured gateway, no session cookies, no foreign `Origin`
 
 ### API and URLs
 

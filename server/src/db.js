@@ -331,9 +331,10 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
      *  - {status:"conflict", version, updated_at}
      *  - {status:"missing"}
      * The PREVIOUS state goes into the history, but at most every
-     * historyMinIntervalMs so autosave does not flood the history.
+     * historyMinIntervalMs so autosave does not flood the history. With keepPrevious
+     * the state left by someone else is always kept, however recent it is.
      */
-    updatePlan({ id, name, data, schema = 2, expectedVersion, editorName }) {
+    updatePlan({ id, name, data, schema = 2, expectedVersion, editorName, keepPrevious = false }) {
       return tx(() => {
         const row = q.get.get(id);
         if (!row) return { status: "missing" };
@@ -346,7 +347,7 @@ export function openDb(dbPath, { historyKeep = 50, historyMinIntervalMs = 600_00
         const now = new Date().toISOString();
         const last = q.lastHistory.get(id);
         const ref = Date.parse(last ? last.saved_at : row.created_at);
-        if (Date.now() - ref >= historyMinIntervalMs) {
+        if (Date.now() - ref >= historyMinIntervalMs || (keepPrevious && row.updated_by !== editorName)) {
           q.addHistory.run(id, row.version, row.name, row.data, row.updated_by ?? null, row.updated_at);
           q.pruneHistory.run(id, id, historyKeep);
         }

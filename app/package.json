@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && npm run build:domain",
+    "build:domain": "vite build --config vite.domain.config.ts",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run"
   },

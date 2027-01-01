@@ -4,3 +4,4 @@ server/data
 app/dist
 .git
 *.tar.gz
+app/dist-domain
