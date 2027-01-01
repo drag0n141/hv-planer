@@ -53,6 +53,9 @@ export function isAdmin(claims, { adminGroup, groupsClaim }) {
   return groups.includes(adminGroup);
 }
 
+/** User of the development mode without login. */
+export const DEV_USER = { sub: "dev", name: "Entwicklung", email: "", admin: true, groupAdmin: true };
+
 /** Middleware: admins only. Requires a preceding requireAuth. */
 export function requireAdmin(req, res, next) {
   if (req.user?.admin !== true) return res.status(403).json({ error: "Nur für Administratoren." });
@@ -278,7 +281,7 @@ export function setupAuth(app, config, db, log = console) {
   /** Sets req.user or answers with 401 or a redirect to the login page. */
   function requireAuth(req, res, next) {
     if (config.authDisabled) {
-      req.user = { sub: "dev", name: "Entwicklung", email: "", admin: true, groupAdmin: true };
+      req.user = DEV_USER;
       return next();
     }
     // Sessions have a fixed lifetime: signing in again asks the provider whether the account still exists.

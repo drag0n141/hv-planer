@@ -29,6 +29,8 @@ export function loadConfig(env = process.env) {
     appUrl: String(env.APP_URL || "").replace(/\/+$/, ""),
     dbPath: env.DB_PATH || path.resolve(here, "../data/hv-planer.sqlite"),
     appDir: env.APP_DIR || path.resolve(here, "../../app/dist"),
+    /** Plan logic shared with the interface, needed by the MCP endpoint only. */
+    domainFile: env.DOMAIN_FILE || path.resolve(here, "../../app/dist-domain/domain.js"),
     authDisabled,
     sessionSecret: env.SESSION_SECRET || "",
     sessionTtlSeconds: Math.round(num(env.SESSION_TTL_HOURS, 168) * 3600),

@@ -9,6 +9,7 @@ the device list, logic plan, circuit diagram and bill of materials from the same
 - **Sign-in through your identity provider** (OIDC), with roles and blocking managed in the app
 - **Autosave, version history and sharing**, with conflict detection when two people edit the same plan
 - **Works on desktop, tablet and phone**
+- **MCP server**, so AI assistants can read and edit plans, with API keys per user
 
 The interface is in German.
 
@@ -25,6 +26,7 @@ The interface is in German.
 - [Configuration](#configuration)
 - [Features](#features)
 - [Administration](#administration)
+- [MCP server](#mcp-server)
 - [Operation](#operation)
 - [Development](#development)
 - [Technical details](#technical-details)
@@ -117,6 +119,7 @@ All settings are environment variables, see [`.env.example`](.env.example).
 | `PORT` | `8080` | Listen port |
 | `DB_PATH` | `/data/hv-planer.sqlite` (image) | SQLite file |
 | `APP_DIR` | `/app/app` (image) | Built interface (`app/dist`); use an absolute path |
+| `DOMAIN_FILE` | `/app/domain/domain.js` (image) | Built plan logic for the MCP server (`app/dist-domain/domain.js`) |
 
 ## Features
 
@@ -202,6 +205,76 @@ The group is read at sign-in, so a change there takes effect with the next login
 - Built-in devices can be hidden or copied as a template, but not edited. Application updates therefore never
   overwrite local changes.
 
+## MCP server
+
+The app offers an MCP server (Streamable HTTP, stateless) at `<APP_URL>/mcp`. AI assistants use it directly or through an
+MCP gateway such as [ToolHive](https://docs.stacklok.com/toolhive/).
+
+| Tool | Purpose | Needs |
+|---|---|---|
+| `list_plans`, `get_plan`, `get_device`, `list_circuits` | Read plans, devices, feed paths and circuits | any key |
+| `check_plan`, `get_bill_of_materials` | Plausibility check, quantity list | any key |
+| `list_catalog`, `get_catalog_device` | Available device types | any key |
+| `create_plan` | Create an empty plan | key with write access |
+| `edit_plan` | Place, move, change, wire and remove devices, set busbars, feeds and board size | key with write access |
+| `create_catalog_device`, `update_catalog_device`, `delete_catalog_device` | Maintain the device catalog | key with write access of an admin |
+
+- Edits follow the same rules as the editor: wrong phases, taken outputs and rows that are too short are rejected.
+  A list of edits is saved completely or not at all, and can be tried first with `dry_run`.
+- Edits need the version they are based on, so they never overwrite a newer state. The state before a series of MCP
+  edits is always kept in the version history, and the plan shows "(MCP)" after the editor's name.
+- As in the app, built-in catalog devices can only be hidden. Existing plans keep the definitions they were made with.
+- Deleting and sharing plans and user management are only possible in the app.
+
+### API keys
+
+Every user creates and revokes their own keys under **API-Schlüssel** in the menu (`/keys`), either read-only or with
+write access. Clients send the key as `X-API-Key: <key>` or `Authorization: Bearer <key>`.
+
+- A key acts as the user who created it: with their own plans, the plans shared with them and, for admins, the catalog.
+  Roles, shares and blocking are checked on every request.
+- Keys do not expire, and the identity provider does not know them. When somebody leaves, **block them in the app** as
+  well; removing them at the provider alone does not stop their keys. Blocking and revoking take effect immediately.
+- The app stores only a hash, so a key is shown once. Keys work for the MCP server only, not for the rest of the API.
+
+> [!WARNING]
+> A key stored in a gateway is used for everyone who can reach that gateway: they all act as the one user who created the
+> key, and the history shows that user's name. For a shared gateway, or one without a login, create the key with a
+> separate user, share only the plans it needs, and make it read-only unless writing is required.
+
+### Example: ToolHive on Kubernetes
+
+Store the key in a Secret, for example `kubectl create secret generic hv-planer-mcp --from-literal=api-key=<key>`.
+
+```yaml
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPExternalAuthConfig
+metadata:
+  name: hv-planer
+spec:
+  type: headerInjection
+  headerInjection:
+    headerName: X-API-Key
+    valueSecretRef:
+      name: hv-planer-mcp
+      key: api-key
+---
+apiVersion: toolhive.stacklok.dev/v1beta1
+kind: MCPServerEntry
+metadata:
+  name: hv-planer
+spec:
+  groupRef:
+    name: my-group
+  remoteUrl: http://hv-planer.my-namespace.svc.cluster.local:8080/mcp
+  transport: streamable-http
+  allowPrivateEndpoint: true
+  externalAuthConfigRef:
+    name: hv-planer
+```
+
+Every `VirtualMCPServer` of the group with `outgoingAuth.source: discovered` then offers the tools.
+
 ## Operation
 
 ### Single instance
@@ -227,6 +300,7 @@ Do not simply copy the live SQLite file. Use one of these instead:
 |---|---|
 | `app/` | Interface, Svelte and TypeScript |
 | `server/` | API, login and storage, Node.js with Express and the built-in `node:sqlite` |
+| `app/src/lib/domain/` | Plan logic, also bundled for the MCP server (`npm run build:domain`) |
 | `server/src/catalog-builtin.js` | Built-in devices, synced into the database on start |
 | `docs/screenshots/` | Images for this README |
 
@@ -235,8 +309,8 @@ For frontend work, start the server as in [Quick start](#quick-start) and run `n
 
 | Command | Checks |
 |---|---|
-| `cd server && npm test` | API, catalog, roles, end-to-end OIDC login (against `oidc-provider`), delivery of the app |
-| `cd app && npm test` | Plan model, phase and busbar resolution, reports, import of old plans |
+| `cd server && npm test` | API, catalog, roles, end-to-end OIDC login (against `oidc-provider`), MCP server, delivery of the app. Needs `npm run build:domain` in `app/` |
+| `cd app && npm test` | Plan model, phase and busbar resolution, reports, import of old plans, edits by the MCP server |
 | `cd app && npm run check` | Types in the Svelte code |
 
 ## Technical details
@@ -261,6 +335,7 @@ session, also for copies of the cookie.
 - Open-redirect protection on login
 - Content Security Policy: scripts only from the app itself
 - Parameterized SQL
+- MCP server: API keys with 256 random bits, stored as a hash; no session cookies, no foreign `Origin`
 
 ### API and URLs
 

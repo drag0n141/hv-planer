@@ -70,7 +70,7 @@
     <h1 class="grow truncate">HV-Planer</h1>
     <span class="user truncate">{app.me?.name}</span>
     <div class="quick">
-      {#each app.areas as a (a.name)}<Button chrome icon={a.icon} label={a.label} onclick={() => app.openArea(a)} />{/each}
+      {#each app.areas.filter((a) => a.quick) as a (a.name)}<Button chrome icon={a.icon} label={a.label} onclick={() => app.openArea(a)} />{/each}
     </div>
     <Menu>{#snippet children(run)}<AppNav {run} />{/snippet}</Menu>
   </header>

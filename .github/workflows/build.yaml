@@ -24,7 +24,12 @@ jobs:
         with:
           node-version: 26
           cache: npm
-          cache-dependency-path: server/package-lock.json
+          cache-dependency-path: |
+            app/package-lock.json
+            server/package-lock.json
+      # The MCP endpoint uses the plan logic of the interface
+      - run: npm ci && npm run build:domain
+        working-directory: app
       - run: npm ci
         working-directory: server
       - run: npm test

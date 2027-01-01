@@ -115,6 +115,16 @@ export interface OwnedPlan {
   share_count: number;
 }
 
+/** Key for the MCP server. The key itself is only known right after creating it. */
+export interface ApiKey {
+  id: number;
+  name: string;
+  hint: string;
+  read_only: boolean;
+  created_at: string;
+  last_used: string | null;
+}
+
 const enc = encodeURIComponent;
 
 export const api = {
@@ -138,6 +148,10 @@ export const api = {
   accounts: () => req<Account[]>("GET", "/admin/users"),
   accountPlans: (sub: string) => req<OwnedPlan[]>("GET", `/admin/users/${enc(sub)}/plans`),
   updateAccount: (sub: string, change: { admin?: boolean; blocked?: boolean }) => req<Account>("PATCH", `/admin/users/${enc(sub)}`, change),
+
+  keys: () => req<ApiKey[]>("GET", "/keys"),
+  createKey: (name: string, read_only: boolean) => req<ApiKey & { key: string }>("POST", "/keys", { name, read_only }),
+  deleteKey: (id: number) => req<{ ok: true }>("DELETE", `/keys/${id}`),
 
   catalog: () => req<CatalogEntry[]>("GET", "/catalog"),
   createDef: (def: Omit<DeviceDef, "id"> & { hidden?: boolean }) => req<CatalogEntry>("POST", "/catalog", def),

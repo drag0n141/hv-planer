@@ -1,10 +1,11 @@
-import crypto from "node:crypto";
 import express from "express";
+import { generateApiKey } from "./api-keys.js";
 import { requireAdmin, requireClientHeader } from "./auth.js";
-import { validateDef } from "./catalog.js";
+import { newDefId, validateDef } from "./catalog.js";
 import { planSchema } from "./db.js";
 
 const MAX_NAME = 120;
+const MAX_KEYS = 20;
 
 /** Rough check of the plan payload; the domain logic stays in the frontend. */
 function parsePayload(body) {
@@ -65,6 +66,26 @@ export function createApiRouter(db, config) {
 
   r.get("/me", (req, res) => {
     res.json({ sub: req.user.sub, name: req.user.name, email: req.user.email, admin: req.user.admin === true, group_admin: req.user.groupAdmin === true });
+  });
+
+  // ----- API keys for the MCP server; everyone manages their own -----
+  r.get("/keys", (req, res) => {
+    res.json(db.listApiKeys(req.user.sub));
+  });
+
+  r.post("/keys", (req, res) => {
+    const name = String(req.body?.name ?? "").trim().slice(0, 80);
+    if (!name) return res.status(400).json({ error: "Name fehlt." });
+    if (typeof req.body?.read_only !== "boolean") return res.status(400).json({ error: "read_only muss true oder false sein" });
+    if (db.listApiKeys(req.user.sub).length >= MAX_KEYS) return res.status(400).json({ error: `Höchstens ${MAX_KEYS} Schlüssel. Widerrufe zuerst einen alten.` });
+    const { key, hash, hint } = generateApiKey();
+    // The only answer that contains the key itself
+    res.status(201).json({ ...db.createApiKey({ sub: req.user.sub, name, hash, hint, readOnly: req.body.read_only }), key });
+  });
+
+  r.delete("/keys/:id", (req, res) => {
+    if (!db.deleteApiKey(Number.parseInt(req.params.id, 10) || 0, req.user.sub)) return res.status(404).json({ error: "not found" });
+    res.json({ ok: true });
   });
 
   // Users selectable for shares (everyone who has signed in before, except yourself)
@@ -185,8 +206,7 @@ export function createApiRouter(db, config) {
   r.post("/catalog", requireAdmin, (req, res) => {
     const v = validateDef(req.body);
     if (v.error) return res.status(400).json({ error: v.error });
-    const id = `custom:${crypto.randomBytes(6).toString("hex")}`;
-    res.status(201).json(db.createCatalogEntry(id, v.def, req.body?.hidden === true));
+    res.status(201).json(db.createCatalogEntry(newDefId(), v.def, req.body?.hidden === true));
   });
 
   r.put("/catalog/:id", requireAdmin, (req, res) => {

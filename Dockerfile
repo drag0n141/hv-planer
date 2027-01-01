@@ -11,12 +11,14 @@ FROM node:26-alpine
 ENV NODE_ENV=production \
     PORT=8080 \
     DB_PATH=/data/hv-planer.sqlite \
-    APP_DIR=/app/app
+    APP_DIR=/app/app \
+    DOMAIN_FILE=/app/domain/domain.js
 WORKDIR /app/server
 COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY server/src ./src
 COPY --from=app /build/app/dist /app/app
+COPY --from=app /build/app/dist-domain /app/domain
 RUN mkdir -p /data && chown -R node:node /data
 USER node
 VOLUME /data

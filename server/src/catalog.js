@@ -1,8 +1,11 @@
-/** Validation and normalisation of device definitions from the admin UI. */
+/** Validation and normalisation of device definitions from the admin UI and the MCP server. */
+import { randomBytes } from "node:crypto";
 
 export const ROLES = ["rcd", "protection", "switch", "distribution", "terminal", "meter", "control", "spd", "other"];
 export const PORT_KINDS = ["L", "L1", "L2", "L3", "N", "PE", "ctrl"];
 export const SYMBOLS = ["breaker", "fuse", "rcd", "rcbo", "switch", "changeover", "contactor", "relay", "terminal", "spd", "meter", "supply", "distribution", "box"];
+
+export const newDefId = () => `custom:${randomBytes(6).toString("hex")}`;
 
 const PORT_ID = /^[^\s|]{1,16}$/u;
 const MAX_INPUTS = 40;

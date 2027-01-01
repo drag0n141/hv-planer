@@ -6,6 +6,8 @@ import { createApiRouter } from "./api.js";
 import { setupAuth } from "./auth.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db.js";
+import { requireApiKey } from "./mcp-auth.js";
+import { createMcpEndpoint } from "./mcp.js";
 
 /** Everything comes from this server. Inline styles are needed for bound CSS variables; the login page sets its own policy. */
 const CSP =
@@ -42,6 +44,9 @@ export function createApp(config, log = console) {
   });
 
   const { requireAuth } = setupAuth(app, config, db, log);
+
+  // Has its own check: API keys instead of the session cookie
+  app.all("/mcp", requireApiKey(config, db), createMcpEndpoint(db, config, log));
 
   // Everything else requires a session
   app.use(requireAuth);
