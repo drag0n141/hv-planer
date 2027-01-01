@@ -65,10 +65,12 @@ export function createApiRouter(db, config) {
   }
 
   r.get("/me", (req, res) => {
-    res.json({ sub: req.user.sub, name: req.user.name, email: req.user.email, admin: req.user.admin === true, group_admin: req.user.groupAdmin === true });
+    res.json({ sub: req.user.sub, name: req.user.name, email: req.user.email, admin: req.user.admin === true, group_admin: req.user.groupAdmin === true, mcp: config.mcpEnabled });
   });
 
   // ----- API keys for the MCP server; everyone manages their own -----
+  r.use("/keys", (_req, res, next) => (config.mcpEnabled ? next() : res.status(404).json({ error: "not found" })));
+
   r.get("/keys", (req, res) => {
     res.json(db.listApiKeys(req.user.sub));
   });

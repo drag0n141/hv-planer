@@ -31,6 +31,8 @@ export function loadConfig(env = process.env) {
     appDir: env.APP_DIR || path.resolve(here, "../../app/dist"),
     /** Plan logic shared with the interface, needed by the MCP endpoint only. */
     domainFile: env.DOMAIN_FILE || path.resolve(here, "../../app/dist-domain/domain.js"),
+    /** MCP server and the API keys for it. Off unless switched on explicitly. */
+    mcpEnabled: bool(env.MCP_ENABLED),
     authDisabled,
     sessionSecret: env.SESSION_SECRET || "",
     sessionTtlSeconds: Math.round(num(env.SESSION_TTL_HOURS, 168) * 3600),
